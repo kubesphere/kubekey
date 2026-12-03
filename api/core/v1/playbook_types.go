@@ -119,6 +119,11 @@ type PlaybookStatus struct {
 	Result runtime.RawExtension `json:"result,omitempty"`
 	// Phase of playbook.
 	Phase PlaybookPhase `json:"phase,omitempty"`
+	// Message describes the current phase or the outcome, in free text. It is
+	// set by whoever drives the playbook, so it covers a running task as well
+	// as a settled one.
+	// +optional
+	Message string `json:"message,omitempty"`
 	// FailureReason will be set in the event that there is a terminal problem
 	// +optional
 	FailureReason PlaybookFailedReason `json:"failureReason,omitempty"`
@@ -145,6 +150,7 @@ type PlaybookStatistics struct {
 // +kubebuilder:resource:scope=Namespaced
 // +kubebuilder:subresource:status
 // +kubebuilder:printcolumn:name="Playbook",type="string",JSONPath=".spec.playbook"
+// +kubebuilder:printcolumn:name="Inventory",type="string",JSONPath=".spec.inventoryRef.name"
 // +kubebuilder:printcolumn:name="Phase",type="string",JSONPath=".status.phase"
 // +kubebuilder:printcolumn:name="Total",type="integer",JSONPath=".status.taskResult.total"
 // +kubebuilder:printcolumn:name="Age",type="date",JSONPath=".metadata.creationTimestamp"

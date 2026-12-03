@@ -72,6 +72,13 @@ type InventoryStatus struct {
 	Ready bool `json:"ready,omitempty"`
 	// Phase is the inventory phase.
 	Phase InventoryPhase `json:"phase,omitempty"`
+	// Conditions report the current state of the inventory.
+	// +optional
+	// +patchMergeKey=type
+	// +patchStrategy=merge
+	// +listType=map
+	// +listMapKey=type
+	Conditions []metav1.Condition `json:"conditions,omitempty" patchStrategy:"merge" patchMergeKey:"type"`
 }
 
 // +genclient
