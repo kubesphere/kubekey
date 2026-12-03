@@ -115,6 +115,11 @@ func (r *InventoryReconciler) Reconcile(ctx context.Context, req reconcile.Reque
 
 		return ctrl.Result{}, nil
 	}
+	if source := kkcorev1.SourceOf(inventory); source != "" && source != kkcorev1.SourceCapkk {
+		klog.V(5).InfoS("inventory belongs to another driver. skip", "inventory", req.String())
+
+		return ctrl.Result{}, nil
+	}
 	clusterName := inventory.Labels[clusterv1beta1.ClusterNameLabel]
 	if clusterName == "" {
 		klog.V(5).InfoS("inventory is not belong cluster. skip", "inventory", req.String())
@@ -296,6 +301,9 @@ func (r *InventoryReconciler) createHostCheckPlaybook(ctx context.Context, scope
 			Namespace:    scope.Namespace,
 			Labels: map[string]string{
 				clusterv1beta1.ClusterNameLabel: scope.Name,
+			},
+			Annotations: map[string]string{
+				kkcorev1.SourceAnnotation: kkcorev1.SourceCapkk,
 			},
 		},
 		Spec: kkcorev1.PlaybookSpec{

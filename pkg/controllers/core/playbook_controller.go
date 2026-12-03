@@ -99,6 +99,14 @@ func (r PlaybookReconciler) Reconcile(ctx context.Context, req ctrl.Request) (_ 
 		return ctrl.Result{}, nil
 	}
 
+	// A source other than capkk means another driver runs this Playbook —
+	// kubesphere-nexus, for instance, executes it on a deploy host. Running it
+	// here as well would execute every task twice. An empty source predates the
+	// annotation and stays with this controller.
+	if source := kkcorev1.SourceOf(playbook); source != "" && source != kkcorev1.SourceCapkk {
+		return ctrl.Result{}, nil
+	}
+
 	helper, err := patch.NewHelper(playbook, r.Client)
 	if err != nil {
 		return ctrl.Result{}, err

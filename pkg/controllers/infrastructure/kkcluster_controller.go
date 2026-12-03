@@ -185,6 +185,9 @@ func (r *KKClusterReconciler) reconcileNormal(ctx context.Context, scope *cluste
 				Labels: map[string]string{
 					clusterv1beta1.ClusterNameLabel: scope.Name,
 				},
+				Annotations: map[string]string{
+					kkcorev1.SourceAnnotation: kkcorev1.SourceCapkk,
+				},
 			},
 			Spec: kkcorev1.InventorySpec{
 				Hosts: inventoryHosts,

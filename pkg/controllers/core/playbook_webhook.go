@@ -53,6 +53,11 @@ func (w *PlaybookWebhook) SetupWithManager(mgr ctrl.Manager, o options.Controlle
 
 // Default implements admission.Defaulter.
 func (w *PlaybookWebhook) Default(ctx context.Context, playbook *kkcorev1.Playbook) error {
+	// The executor of a Playbook another driver runs is not this cluster's
+	// business, so leave its service account alone.
+	if source := kkcorev1.SourceOf(playbook); source != "" && source != kkcorev1.SourceCapkk {
+		return nil
+	}
 	if playbook.Spec.ServiceAccountName == "" && _const.Getenv(_const.ExecutorClusterRole) != "" {
 		// should create default service account in current namespace
 		if err := w.syncServiceAccount(ctx, playbook, _const.Getenv(_const.ExecutorClusterRole)); err != nil {
