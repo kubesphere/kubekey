@@ -253,36 +253,57 @@ func TestFlannelValuesUseConfiguredCNIRegistry(t *testing.T) {
 	raw, err := os.ReadFile("../../../builtin/core/roles/cni/flannel/templates/values.yaml")
 	require.NoError(t, err)
 
+	// The Flannel chart renamed the CNI plugin image field in v0.28.3.
+	testcases := []struct {
+		flannelVersion string
+		wantLegacy     bool
+	}{
+		{flannelVersion: "v0.27.4", wantLegacy: true},
+		{flannelVersion: "v0.28.2", wantLegacy: true},
+		{flannelVersion: "v0.28.3"},
+		{flannelVersion: "v0.28.9"},
+	}
+
 	for _, registry := range []string{"ghcr.io", "hub.kubesphere.com.cn"} {
-		t.Run(registry, func(t *testing.T) {
-			vars := map[string]any{
-				"cni": map[string]any{"pod_cidr": "10.244.0.0/16"},
-				"image_registry": map[string]any{
-					"ghcrio_registry": registry,
-					"k8sio_registry":  "registry.k8s.io",
-				},
-			}
-			rendered, err := Parse(vars, string(raw))
-			require.NoError(t, err)
-
-			var values struct {
-				Flannel struct {
-					ImageCNI struct {
-						Repository string
-					} `json:"image_cni"`
-					FlannelCNI struct {
-						Image struct {
-							Repository string
-						}
-					} `json:"flannel_cni"`
+		for _, tc := range testcases {
+			t.Run(registry+"/"+tc.flannelVersion, func(t *testing.T) {
+				vars := map[string]any{
+					"cni": map[string]any{
+						"pod_cidr":        "10.244.0.0/16",
+						"flannel_version": tc.flannelVersion,
+					},
+					"image_registry": map[string]any{
+						"ghcrio_registry": registry,
+						"k8sio_registry":  "registry.k8s.io",
+					},
 				}
-			}
-			require.NoError(t, yaml.Unmarshal(rendered, &values))
+				rendered, err := Parse(vars, string(raw))
+				require.NoError(t, err)
 
-			expected := registry + "/flannel-io/flannel-cni-plugin"
-			assert.Equal(t, expected, values.Flannel.ImageCNI.Repository, "legacy chart repository")
-			assert.Equal(t, expected, values.Flannel.FlannelCNI.Image.Repository, "current chart repository")
-		})
+				var values struct {
+					Flannel struct {
+						ImageCNI struct {
+							Repository string `json:"repository"`
+						} `json:"image_cni"`
+						FlannelCNI struct {
+							Image struct {
+								Repository string `json:"repository"`
+							}
+						} `json:"flannel_cni"`
+					} `json:"flannel"`
+				}
+				require.NoError(t, yaml.Unmarshal(rendered, &values))
+
+				expected := registry + "/flannel-io/flannel-cni-plugin"
+				if tc.wantLegacy {
+					assert.Equal(t, expected, values.Flannel.ImageCNI.Repository, "legacy chart repository")
+					assert.Empty(t, values.Flannel.FlannelCNI.Image.Repository, "current chart field must be absent")
+				} else {
+					assert.Equal(t, expected, values.Flannel.FlannelCNI.Image.Repository, "current chart repository")
+					assert.Empty(t, values.Flannel.ImageCNI.Repository, "legacy chart field must be absent")
+				}
+			})
+		}
 	}
 }
 

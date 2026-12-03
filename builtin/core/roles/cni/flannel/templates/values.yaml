@@ -12,12 +12,16 @@ podCidrv6: {{ if $hasIPv6 }}{{ $ipv6PodCIDR }}{{ end }}
 flannel:
   image:
     repository: {{ .image_registry.ghcrio_registry }}/flannel-io/flannel
-  # Older charts read image_cni and newer charts read flannel_cni.image.
-  image_cni:
-    repository: {{ .image_registry.ghcrio_registry }}/flannel-io/flannel-cni-plugin
+  # The Flannel chart renamed the CNI plugin image field in v0.28.3:
+  # charts before it read image_cni, later ones read flannel_cni.image.
+  {{- if .cni.flannel_version | semverCompare ">=v0.28.3" }}
   flannel_cni:
     image:
       repository: {{ .image_registry.ghcrio_registry }}/flannel-io/flannel-cni-plugin
+  {{- else }}
+  image_cni:
+    repository: {{ .image_registry.ghcrio_registry }}/flannel-io/flannel-cni-plugin
+  {{- end }}
   # support "vxlan" and "host-gw"
   #backend: vxlan
 
