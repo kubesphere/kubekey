@@ -295,6 +295,9 @@ func (r *KKMachineReconciler) createAddNodePlaybook(ctx context.Context, scope *
 			Labels: map[string]string{
 				clusterv1beta1.ClusterNameLabel: scope.Name,
 			},
+			Annotations: map[string]string{
+				kkcorev1.SourceAnnotation: kkcorev1.SourceCapkk,
+			},
 		},
 		Spec: kkcorev1.PlaybookSpec{
 			Project: kkcorev1.PlaybookProject{
@@ -334,6 +337,9 @@ func (r *KKMachineReconciler) createDeleteNodePlaybook(ctx context.Context, scop
 			Namespace:    scope.Namespace,
 			Labels: map[string]string{
 				clusterv1beta1.ClusterNameLabel: scope.Name,
+			},
+			Annotations: map[string]string{
+				kkcorev1.SourceAnnotation: kkcorev1.SourceCapkk,
 			},
 		},
 		Spec: kkcorev1.PlaybookSpec{
