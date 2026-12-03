@@ -18,6 +18,9 @@ spec:
     - jsonPath: .spec.playbook
       name: Playbook
       type: string
+    - jsonPath: .spec.inventoryRef.name
+      name: Inventory
+      type: string
     - jsonPath: .status.phase
       name: Phase
       type: string
@@ -2002,6 +2005,12 @@ spec:
               failureReason:
                 description: FailureReason will be set in the event that there is
                   a terminal problem
+                type: string
+              message:
+                description: |-
+                  Message describes the current phase or the outcome, in free text. It is
+                  set by whoever drives the playbook, so it covers a running task as well
+                  as a settled one.
                 type: string
               phase:
                 description: Phase of playbook.
