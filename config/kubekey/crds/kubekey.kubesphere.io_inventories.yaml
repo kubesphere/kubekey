@@ -141,6 +141,12 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              kubeconfig:
+                description: |-
+                  Kubeconfig is the base64 encoded admin kubeconfig of the installed
+                  cluster. The driver records it once the installation succeeded so
+                  consumers can reach the cluster without knowing the workdir layout.
+                type: string
               phase:
                 description: Phase is the inventory phase.
                 type: string

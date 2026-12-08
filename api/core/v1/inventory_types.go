@@ -72,6 +72,11 @@ type InventoryStatus struct {
 	Ready bool `json:"ready,omitempty"`
 	// Phase is the inventory phase.
 	Phase InventoryPhase `json:"phase,omitempty"`
+	// Kubeconfig is the base64 encoded admin kubeconfig of the installed
+	// cluster. The driver records it once the installation succeeded so
+	// consumers can reach the cluster without knowing the workdir layout.
+	// +optional
+	Kubeconfig string `json:"kubeconfig,omitempty"`
 	// Conditions report the current state of the inventory.
 	// +optional
 	// +patchMergeKey=type
