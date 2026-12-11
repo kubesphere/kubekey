@@ -580,7 +580,7 @@ kubernetes:
   #    - If you have a VIP (Virtual IP):
   #        Deploy kube-vip on control plane nodes to map the VIP to the actual node IPs
   #    - If you do not have a VIP:
-  #        Deploy HAProxy on worker nodes, use a fixed IP (such as 127.0.0.2) as the VIP, and forward to all control plane node IPs
+  #        Deploy HAProxy on worker nodes. It listens on 127.0.0.1/::1 and forwards to all control plane node IPs
   #
   # For non-HA scenarios (manual configuration only, not automatically installed):
   # You can set the VIP to the IP of a single control plane node
