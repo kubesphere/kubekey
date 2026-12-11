@@ -654,6 +654,12 @@ kubernetes:
     # 如果留空，则使用默认行为。
     front_proxy_cert: ""
     front_proxy_key: ""
+    # kubeadm 生成的密钥和证书所使用的非对称加密算法。
+    # 可选值：RSA-2048、RSA-3072、RSA-4096、ECDSA-P256 或 ECDSA-P384（需 Kubernetes >= 1.34）。
+    # 仅 Kubernetes >= 1.31（kubeadm v1beta4）生效；留空则省略该字段，由 kubeadm 使用默认值（RSA-2048）。
+    # 注意：external etcd 模式下，etcd CA 复用 kk 生成的 root CA（etcd.ca_file，仅支持 RSA-2048），不受此参数影响；
+    # internal etcd 模式下 etcd CA 由 kubeadm 生成，跟随此参数。
+    encryption_algorithm: ""
     # kubeadm 生成的非 CA 证书有效期（duration 格式，如 8760h 表示 1 年）。
     # 仅 Kubernetes >= 1.31（kubeadm v1beta4）生效；默认与 kubeadm 默认值一致（1 年），置空则省略该字段。
     certificate_validity_period: 8760h
@@ -730,6 +736,7 @@ kubernetes:
 | `kubernetes.certs.ca_key` | 自定义 Kubernetes CA 私钥路径。 |
 | `kubernetes.certs.front_proxy_cert` | 自定义 front-proxy CA 证书路径。 |
 | `kubernetes.certs.front_proxy_key` | 自定义 front-proxy CA 私钥路径。 |
+| `kubernetes.certs.encryption_algorithm` | kubeadm 生成的密钥和证书所使用的非对称加密算法。可选 `RSA-2048`、`RSA-3072`、`RSA-4096`、`ECDSA-P256` 或 `ECDSA-P384`（需 Kubernetes ≥ 1.34）。仅 Kubernetes ≥ 1.31 生效，默认与 kubeadm 默认一致（`RSA-2048`），留空则省略该字段。注意：external etcd 模式下 etcd CA 复用 kk 生成的 root CA（`etcd.ca_file`，仅支持 RSA-2048），不受此参数影响；internal etcd 模式下 etcd CA 由 kubeadm 生成，跟随此参数。 |
 | `kubernetes.certs.certificate_validity_period` | kubeadm 生成的非 CA 证书有效期（duration 格式，如 `8760h`）。仅 Kubernetes ≥ 1.31 生效，默认 `8760h`（1 年，与 kubeadm 默认一致），置空则省略该字段。 |
 | `kubernetes.certs.ca_certificate_validity_period` | kubeadm 生成的 CA 证书有效期（duration 格式，如 `87600h`）。仅 Kubernetes ≥ 1.31 且 CA 由 kubeadm 自动生成时生效，默认 `87600h`（10 年，与 kubeadm 默认一致），置空则省略该字段。 |
 | `kubernetes.certs.renew` | 是否自动续期集群中的服务证书（CA 本身不会自动续期）。 |
