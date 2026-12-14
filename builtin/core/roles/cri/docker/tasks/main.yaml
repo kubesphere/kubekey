@@ -103,7 +103,7 @@
         dest: /etc/docker/daemon.json
 - name: Docker | Deploy the Docker systemd service file
   when: or (.docker_install_version.error | empty | not) (.docker_install_version.stdout | ne .cri.docker_version) (.cri.docker.daemon_policy | empty | not)
-  copy:
+  template:
     src: docker.service
     dest: /etc/systemd/system/docker.service
 - name: Containerd | Configure containerd
@@ -201,7 +201,7 @@
     dest: /etc/containerd/certs.d/{{ .item.host }}/hosts.toml
 - name: Docker | Deploy the containerd systemd service file
   when: or (.docker_install_version.error | empty | not) (.docker_install_version.stdout | ne .cri.docker_version) (.cri.docker.daemon_policy | empty | not)
-  copy:
+  template:
     src: containerd.service
     dest: /etc/systemd/system/containerd.service
 - name: Docker | Start and enable Docker and containerd services

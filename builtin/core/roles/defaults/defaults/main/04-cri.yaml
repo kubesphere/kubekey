@@ -29,6 +29,11 @@ cri:
   docker:
     # How to handle /etc/docker/daemon.json when already installed: empty (default) skips, "merge" merges with existing file, "override" overwrites
     daemon_policy: ""
+    # File descriptor limit (LimitNOFILE) of the docker systemd unit, in systemd's soft:hard form.
+    # The default 1024:1048576 keeps the soft limit low and the hard limit high enough for a
+    # workload to raise it. Containers do not inherit this value: they inherit
+    # cri.containerd.limit_nofile.
+    limit_nofile: "1024:1048576"
     daemon:
       data-root: "{{ .cri.docker.data_root | default \"/var/lib/docker\" }}"
       log-opts:
@@ -38,9 +43,20 @@ cri:
       exec-opts:
         - "native.cgroupdriver={{ .cri.cgroup_driver | default \"systemd\" }}"
 
+  cridockerd:
+    # File descriptor limit (LimitNOFILE) of the cri-dockerd systemd unit, in systemd's soft:hard
+    # form. Containers do not inherit this value: they inherit cri.containerd.limit_nofile.
+    limit_nofile: "1024:1048576"
+
   containerd:
     # How to handle /etc/containerd/config.toml when already installed: empty (default) skips, "merge" merges with existing file, "override" overwrites
     config_policy: ""
+    # File descriptor limit (LimitNOFILE) of the containerd systemd unit, in systemd's soft:hard form.
+    # The default 1024:1048576 keeps the soft limit low so in-container subprocesses that close
+    # inherited FDs do not scan a huge descriptor table, while the hard limit lets a workload raise
+    # its own limit. containerd spawns every container (including on a docker cluster), so this
+    # value is inherited by all containers.
+    limit_nofile: "1024:1048576"
     # Download the statically linked containerd binary instead of the default dynamically linked one.
     # Useful on older distros (e.g. Rocky Linux 8) whose glibc predates what recent containerd releases require.
     # Only set this for a containerd_version that publishes a "containerd-static-*" release asset.

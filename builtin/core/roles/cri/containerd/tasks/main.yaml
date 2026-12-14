@@ -175,7 +175,7 @@
 
 - name: Containerd | Deploy the containerd systemd service file
   when: or (.containerd_install_version.error | empty | not) (.containerd_install_version.stdout | contains (printf " %s " .cri.containerd_version) | not) (.cri.containerd.config_policy | empty | not)
-  copy:
+  template:
     src: containerd.service
     dest: /etc/systemd/system/containerd.service
 - name: Containerd | Start and enable the containerd service

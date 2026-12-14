@@ -882,6 +882,11 @@ cri:
     # Policy for updating the Docker daemon config and systemd service when the runtime is already installed.
     # Empty (default): skip the update; "merge": merge with the existing config; "override": overwrite.
     daemon_policy: ""
+    # File descriptor limit (LimitNOFILE) of the docker systemd unit, in systemd's soft:hard form.
+    # The default 1024:1048576 keeps the soft limit low and the hard limit high enough for a
+    # workload to raise it. Containers do not inherit this value: they inherit
+    # cri.containerd.limit_nofile.
+    limit_nofile: "1024:1048576"
     # Docker daemon configuration
     daemon:
       # Docker data root directory
@@ -900,11 +905,23 @@ cri:
       exec-opts:
         - "native.cgroupdriver={{ .cri.cgroup_driver | default \"systemd\" }}"
 
+  # cri-dockerd configuration
+  cridockerd:
+    # File descriptor limit (LimitNOFILE) of the cri-dockerd systemd unit, in systemd's soft:hard
+    # form. Containers do not inherit this value: they inherit cri.containerd.limit_nofile.
+    limit_nofile: "1024:1048576"
+
   # containerd configuration
   containerd:
     # Policy for updating the containerd config file and systemd service when the runtime is already installed.
     # Empty (default): skip the update; "merge": merge with the existing config (node-side keys take precedence); "override": overwrite.
     config_policy: ""
+    # File descriptor limit (LimitNOFILE) of the containerd systemd unit, in systemd's soft:hard form.
+    # The default 1024:1048576 keeps the soft limit low so in-container subprocesses that close
+    # inherited FDs do not scan a huge descriptor table, while the hard limit lets a workload raise
+    # its own limit. containerd spawns every container (including on a docker cluster), so this
+    # value is inherited by all containers.
+    limit_nofile: "1024:1048576"
     # Download the statically linked containerd binary instead of the default dynamically linked one.
     # Useful on older distros (e.g. Rocky Linux 8) whose glibc predates what recent containerd releases require.
     # Only set this for a containerd_version that publishes a "containerd-static-*" release asset.
@@ -978,6 +995,9 @@ cri:
 | `cri.containerd.config_policy` | Policy for updating the containerd config file (`/etc/containerd/config.toml`) and systemd service when the runtime is already installed: empty (default) skips the update; `merge` merges with the existing config (node-side existing keys take precedence); `override` overwrites. Binary installation and certificate sync are not affected by this policy. |
 | `cri.containerd.static_binary` | Whether to download the statically linked containerd binary (`containerd-static-*`) instead of the default dynamically linked one. Useful on older distros whose glibc predates what recent containerd releases require. Requires the target containerd version to actually publish a static release asset: v1.7.0 is the first release that ships one, so an earlier version cannot be installed this way. An offline artifact carries both the dynamically linked and the statically linked archive whenever the version publishes both, so `kk artifact export` does not depend on this value; installing from an artifact that does not carry the statically linked archive fails at the copy step, which reports the archive path it cannot find. |
 | `cri.docker.daemon_policy` | Same as `cri.containerd.config_policy`, but applies to the Docker daemon (`/etc/docker/daemon.json`) and its systemd service. |
+| `cri.docker.limit_nofile` | `LimitNOFILE` of the `docker.service` unit, in systemd's `soft:hard` form, default `1024:1048576`. Containers do not inherit this value: they inherit `cri.containerd.limit_nofile`. |
+| `cri.cridockerd.limit_nofile` | `LimitNOFILE` of the `cri-dockerd.service` unit, in systemd's `soft:hard` form, default `1024:1048576`. Containers do not inherit this value. |
+| `cri.containerd.limit_nofile` | `LimitNOFILE` of the `containerd.service` unit, in systemd's `soft:hard` form, default `1024:1048576`. containerd spawns every container (including on a docker cluster), so this value is inherited by all containers: the default keeps the soft limit at 1024 so in-container subprocesses that close inherited FDs do not scan a huge descriptor table, while the hard limit of 1048576 lets a workload raise its own limit. Rendering the unit file is controlled by `cri.containerd.config_policy` (or `cri.docker.daemon_policy` on a docker cluster). |
 | `cri.containerd.config.root` | containerd data persistence root directory. |
 | `cri.containerd.config.version` | containerd configuration file version. |
 | `cri.containerd.config.state` | containerd runtime state directory. |
