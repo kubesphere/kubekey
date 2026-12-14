@@ -538,6 +538,23 @@ func TestParseBool(t *testing.T) {
 			},
 			excepted: true,
 		},
+		// ======= rendered value =======
+		{
+			name:      "rendered True is true",
+			condition: []string{"{{ .foo }}"},
+			variable: map[string]any{
+				"foo": "True",
+			},
+			excepted: true,
+		},
+		{
+			name:      "rendered TRUE is true",
+			condition: []string{"{{ .foo }}"},
+			variable: map[string]any{
+				"foo": "TRUE",
+			},
+			excepted: true,
+		},
 		// ======= empty =======
 		{
 			name:      "empty true-1",
