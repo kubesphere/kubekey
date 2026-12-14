@@ -80,6 +80,32 @@ func TestGetHostnames(t *testing.T) {
 			except: []string{"n1"},
 		},
 		{
+			name:  "host and group together",
+			hosts: []string{"n1", "etcd"},
+			variable: &variable{
+				value: &value{
+					Inventory: kkcorev1.Inventory{
+						Spec: kkcorev1.InventorySpec{
+							Hosts: map[string]runtime.RawExtension{
+								"n1": {},
+								"n2": {},
+							},
+							Groups: map[string]kkcorev1.InventoryGroup{
+								"etcd": {
+									Hosts: []string{"n2"},
+								},
+							},
+						},
+					},
+					Hosts: map[string]host{
+						"n1": {},
+						"n2": {},
+					},
+				},
+			},
+			except: []string{"n1", "n2"},
+		},
+		{
 			name:  "group value with surrounding whitespace",
 			hosts: []string{"g1\n"},
 			variable: &variable{
