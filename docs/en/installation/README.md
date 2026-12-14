@@ -127,6 +127,10 @@ When installing online, KubeKey automatically downloads required Kubernetes comp
 
 Offline installation is suitable for air-gapped environments, requiring an artifact package and system dependencies in advance. For detailed steps, see [Offline Installation](offline.md).
 
+## High-Availability Deployment
+
+For production environments, use 3 control-plane nodes and 3 etcd members, and provide a stable load-balanced endpoint for kube-apiserver. KubeKey supports an external load balancer, kube-vip, and local HAProxy. See [Kubernetes Cluster High Availability](high-availability.md) for their principles, configuration examples, and use cases.
+
 ## Disaster Recovery Backup
 
 On every run of `create_cluster.yaml` and `add_nodes.yaml`, KubeKey copies `/etc/kubernetes/kubeadm-config.yaml` to a timestamped file on every control-plane node. The default backup directory is `/etc/kubekey/backup/kubernetes`; each backup is named `kubeadm-config-YYYYMMDD-HHMMSS.yaml`. You can customize the directory with `kubernetes.backup.kubeadm_config_dir` in the `Config` resource. This backup is intended for manual disaster recovery when the cluster becomes unreachable.
