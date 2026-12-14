@@ -45,7 +45,7 @@
     fi
 
 - name: Cert | Set auth ca
-  ignore_error: true
+  ignore_errors: true
   when: .cert_check_self_cert_result.stdout | eq "true"
   add_hostvars:
     hosts: all
