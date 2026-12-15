@@ -231,6 +231,57 @@ func TestGetAllVariable(t *testing.T) {
 	}
 }
 
+func TestGetAllVariableCanonicalHostname(t *testing.T) {
+	testcases := []struct {
+		name          string
+		inventoryName string
+		remoteVars    map[string]any
+		want          string
+	}{
+		{
+			name:          "gathered os hostname with uppercase letters",
+			inventoryName: "node1",
+			remoteVars: map[string]any{
+				"os": map[string]any{
+					"hostname": "VM-0-15-tencentos",
+				},
+			},
+			want: "vm-0-15-tencentos",
+		},
+		{
+			name:          "inventory hostname fallback without gathered facts",
+			inventoryName: "VM-0-16-tencentos",
+			want:          "vm-0-16-tencentos",
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			v := &variable{
+				value: &value{
+					Hosts: map[string]host{
+						tc.inventoryName: {RemoteVars: tc.remoteVars},
+					},
+				},
+			}
+
+			result, err := v.Get(GetAllVariable(tc.inventoryName))
+			assert.NoError(t, err)
+
+			vars, ok := result.(map[string]any)
+			assert.True(t, ok)
+			assert.Equal(t, tc.want, vars["hostname"])
+			assert.Equal(t, tc.inventoryName, vars["inventory_hostname"])
+
+			hostvars, ok := vars["hostvars"].(map[string]any)
+			assert.True(t, ok)
+			host, ok := hostvars[tc.inventoryName].(map[string]any)
+			assert.True(t, ok)
+			assert.Equal(t, tc.want, host["hostname"])
+		})
+	}
+}
+
 func TestGetHostMaxLength(t *testing.T) {
 	testcases := []struct {
 		name     string

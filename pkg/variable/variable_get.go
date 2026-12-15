@@ -130,6 +130,12 @@ var GetAllVariable = func(hostname string) GetFunc {
 		if _, ok := hostVars[_const.VariableHostName]; !ok {
 			hostVars[_const.VariableHostName] = hostname
 		}
+		// Kubelet lowercases hostnames when registering nodes. Use the same
+		// canonical form so node labels, taints and annotations target the node
+		// that kubelet actually registered.
+		if hn, ok := hostVars[_const.VariableHostName].(string); ok {
+			hostVars[_const.VariableHostName] = strings.ToLower(hn)
+		}
 	}
 
 	getHostsVariable := func(v *variable) map[string]any {

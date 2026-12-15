@@ -61,6 +61,7 @@ const ( // === From system generate ===
 	VariableInventoryName = "inventory_hostname"
 	// VariableHostName the value is node hostname, default VariableInventoryName.
 	// If VariableInventoryName is "localhost". try to set the actual name.
+	// It is lowercased to match the node name kubelet registers.
 	VariableHostName = "hostname"
 	// VariableGlobalHosts the value is host_var which defined in inventory.
 	VariableGlobalHosts = "hostvars"
