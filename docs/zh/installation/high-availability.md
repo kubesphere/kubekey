@@ -161,7 +161,7 @@ KubeKey 提供了 BGP 模板，但网络侧 BGP 配置和连通性需要用户�
 ### 约束
 
 - VIP 必须在所有控制平面节点之间唯一且可达。
-- `host` 应解析到 VIP；KubeKey 会为集群节点写入相应本地解析。
+- `host` 应解析到 VIP。安装完成后，KubeKey 会在纯控制平面节点上将其映射到 `127.0.0.1`/`::1`，而在纯工作节点以及兼任 Worker 角色的控制平面节点上保留 VIP 映射，使这些节点上的 kubelet、kube-proxy 和 kubectl 在本机 API Server 异常时仍可通过 VIP 访问其他健康的控制平面。
 - 默认情况下 kube-vip 还会管理 `LoadBalancer` 类型 Service 的 VIP。如果集群同时使用 MetalLB 等独立的 Service VIP 管理组件，应将 `kube_vip.env.svc_enable` 设置为 `"false"`。
 - kube-vip 只提供 API Server 入口高可用，不会替代 etcd 高可用。
 

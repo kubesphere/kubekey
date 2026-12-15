@@ -161,7 +161,7 @@ KubeKey provides a BGP template, but you must prepare the network-side BGP confi
 ### Constraints
 
 - The VIP must be unique and reachable across all control-plane nodes.
-- `host` should resolve to the VIP. KubeKey writes the corresponding local resolution on cluster nodes.
+- `host` should resolve to the VIP. After initialization, KubeKey maps it to `127.0.0.1`/`::1` on pure control-plane nodes, and keeps the VIP mapping on worker-only nodes and on control-plane nodes that also have the worker role. This lets kubelet, kube-proxy, and kubectl on those nodes fail over through the VIP when the local API server is unavailable.
 - By default, kube-vip also manages VIPs for `LoadBalancer` Services. If the cluster uses a separate Service VIP manager such as MetalLB, set `kube_vip.env.svc_enable` to `"false"`.
 - kube-vip provides high availability only for the API Server endpoint and does not replace an etcd quorum.
 
