@@ -467,6 +467,71 @@ native:
       - ebtables
       - chrony
       - ipvsadm
+
+  # Kernel parameters written to /etc/sysctl.d/zz-kubekey.conf. The file is
+  # rewritten on every run and applied with "sysctl -p /etc/sysctl.d/zz-kubekey.conf".
+  # The "zz-" prefix sorts the file after every other sysctl.d file, including the
+  # /etc/sysctl.d/99-sysctl.conf symlink some distributions ship to keep
+  # /etc/sysctl.conf in the boot sequence, so for the keys set here KubeKey wins.
+  # Keys may be added, changed or removed freely.
+  sysctl:
+    net.core.netdev_max_backlog: 65535
+    net.core.rmem_max: 33554432
+    net.core.wmem_max: 33554432
+    net.core.somaxconn: 32768
+    net.bridge.bridge-nf-call-arptables: 1
+    vm.max_map_count: 262144
+    vm.swappiness: 1
+    vm.overcommit_memory: 1
+    fs.inotify.max_user_instances: 524288
+    fs.inotify.max_user_watches: 524288
+    fs.pipe-max-size: 4194304
+    fs.aio-max-nr: 262144
+    kernel.pid_max: 4194304
+    kernel.watchdog_thresh: 5
+    kernel.hung_task_timeout_secs: 5
+  # Applied only on nodes that have an IPv4 address.
+  sysctl_ipv4:
+    net.bridge.bridge-nf-call-iptables: 1
+    net.ipv4.tcp_tw_reuse: 0
+    net.ipv4.ip_forward: 1
+    net.ipv4.ip_local_reserved_ports: 30000-32767
+    net.ipv4.tcp_max_syn_backlog: 1048576
+    net.ipv4.neigh.default.gc_thresh1: 512
+    net.ipv4.neigh.default.gc_thresh2: 2048
+    net.ipv4.neigh.default.gc_thresh3: 4096
+    net.ipv4.tcp_retries2: 15
+    net.ipv4.tcp_max_tw_buckets: 1048576
+    net.ipv4.tcp_max_orphans: 65535
+    net.ipv4.udp_rmem_min: 131072
+    net.ipv4.udp_wmem_min: 131072
+    net.ipv4.conf.all.rp_filter: 1
+    net.ipv4.conf.default.rp_filter: 1
+    net.ipv4.conf.all.arp_accept: 1
+    net.ipv4.conf.default.arp_accept: 1
+    net.ipv4.conf.all.arp_ignore: 1
+    net.ipv4.conf.default.arp_ignore: 1
+  # Applied only on nodes that have an IPv6 address.
+  sysctl_ipv6:
+    net.bridge.bridge-nf-call-ip6tables: 1
+    net.ipv6.conf.all.disable_ipv6: 0
+    net.ipv6.conf.default.disable_ipv6: 0
+    net.ipv6.conf.lo.disable_ipv6: 0
+    net.ipv6.conf.all.forwarding: 1
+    net.ipv6.conf.default.accept_dad: 0
+    net.ipv6.route.max_size: 65536
+    net.ipv6.neigh.default.retrans_time_ms: 1000
+
+  # Limits written to /etc/security/limits.d/99-kube.conf. Each value fills both the
+  # soft and the hard entry for every user and for root. These limits are a PAM
+  # mechanism: they only apply to login sessions (SSH, console, su, cron), while
+  # systemd-managed services (containerd, kubelet, kube-proxy, ...) ignore them.
+  # Use cri.containerd.limit_nofile to change the limit that containers inherit.
+  limits:
+    nofile: 1048576
+    nproc: 65536
+    memlock: unlimited
+    core: unlimited
 ```
 
 ### Parameter Descriptions
@@ -481,6 +546,10 @@ native:
 | `native.localDNS` | List of local DNS resolution files (e.g., `/etc/hosts`), used to provide temporary domain name resolution during installation. |
 | `native.packages.debs` | Debian/Ubuntu packages installed on every node during initialization, using real `.deb` package names. `nftables` is appended automatically when `kubernetes.kube_proxy.mode` is `nftables`. When the inventory defines a non-empty `nfs` group, `nfs-kernel-server` is appended on the nodes of that group and `nfs-common` on all other nodes. |
 | `native.packages.rpms` | RHEL/CentOS packages installed on every node during initialization, using real RPM package names (e.g. `conntrack-tools`). `nftables` is appended automatically when `kubernetes.kube_proxy.mode` is `nftables`. When the inventory defines a non-empty `nfs` group, `nfs-utils` is appended on every node, as it provides both the NFS server and the NFS client. |
+| `native.sysctl` | Map of kernel parameters written to `/etc/sysctl.d/zz-kubekey.conf` on every node (`key: value` is written as `key = value`). The `zz-` prefix makes the file the last one in sysctl.d lexicographic order, so KubeKey wins for the keys set here, and `/etc/sysctl.conf` is left untouched. Keys may be added, changed or removed freely; a key may only contain letters, digits, `_`, `.`, `/` and `-`, and a value must be a single line. |
+| `native.sysctl_ipv4` | Same as `native.sysctl`, but written only on nodes that have an IPv4 address (`internal_ipv4` is not empty). |
+| `native.sysctl_ipv6` | Same as `native.sysctl`, but written only on nodes that have an IPv6 address (`internal_ipv6` is not empty). |
+| `native.limits` | Map of ulimit values written to `/etc/security/limits.d/99-kube.conf`, with the keys `nofile`, `nproc`, `memlock` and `core`. Each value fills both the soft and the hard entry for every user and for `root`, and must be `unlimited`, `infinity` or a positive integer. These limits only apply to login sessions; the descriptor limit inherited by containers is set by `cri.containerd.limit_nofile`. |
 
 ---
 

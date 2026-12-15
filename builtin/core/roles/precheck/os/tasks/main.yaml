@@ -111,3 +111,48 @@
           x86-64-v1 only, so set the guest CPU model to host-model or host-passthrough and
           reboot the node. On bare metal, or when the CPU model cannot be changed, install a
           Calico version older than {{ .cluster_require.calico_min_x86_64_v2_version }}.
+
+# native.sysctl / native.sysctl_ipv4 / native.sysctl_ipv6 are rendered into
+# /etc/sysctl.d/zz-kubekey.conf as "key = value" lines. A key with whitespace or a
+# value with a newline or a comment character would corrupt the file, so reject it
+# here, on every node, instead of at "sysctl -p" during node initialization.
+- name: OS | Fail if the configured sysctl parameters are invalid
+  assert:
+    that: |-
+      {{- $ok := true -}}
+      {{- range $k, $v := .native.sysctl | default dict -}}
+      {{- if not (regexMatch "^[A-Za-z0-9_./-]+$" $k) -}}{{- $ok = false -}}{{- end -}}
+      {{- if not (regexMatch "^[A-Za-z0-9_.,:/+ -]*$" (toString $v)) -}}{{- $ok = false -}}{{- end -}}
+      {{- end -}}
+      {{- range $k, $v := .native.sysctl_ipv4 | default dict -}}
+      {{- if not (regexMatch "^[A-Za-z0-9_./-]+$" $k) -}}{{- $ok = false -}}{{- end -}}
+      {{- if not (regexMatch "^[A-Za-z0-9_.,:/+ -]*$" (toString $v)) -}}{{- $ok = false -}}{{- end -}}
+      {{- end -}}
+      {{- range $k, $v := .native.sysctl_ipv6 | default dict -}}
+      {{- if not (regexMatch "^[A-Za-z0-9_./-]+$" $k) -}}{{- $ok = false -}}{{- end -}}
+      {{- if not (regexMatch "^[A-Za-z0-9_.,:/+ -]*$" (toString $v)) -}}{{- $ok = false -}}{{- end -}}
+      {{- end -}}
+      {{ $ok }}
+    fail_msg: >-
+      "native.sysctl", "native.sysctl_ipv4" and "native.sysctl_ipv6" must use sysctl key names
+      (letters, digits, '_', '.', '/', '-') and a single-line value without quotes or other
+      shell-special characters. Every entry is written to /etc/sysctl.d/zz-kubekey.conf as
+      "key = value".
+
+# native.limits values are written verbatim to /etc/security/limits.d/99-kube.conf.
+# PAM ignores a malformed line and the login session silently keeps the previous
+# limit, so validate the values here instead.
+- name: OS | Fail if the configured ulimit values are invalid
+  assert:
+    that:
+      - index (.native.limits | default dict) "nofile" | default "" | toString | regexMatch "^(unlimited|infinity|[1-9][0-9]*)$"
+      - index (.native.limits | default dict) "nproc" | default "" | toString | regexMatch "^(unlimited|infinity|[1-9][0-9]*)$"
+      - index (.native.limits | default dict) "memlock" | default "" | toString | regexMatch "^(unlimited|infinity|[1-9][0-9]*)$"
+      - index (.native.limits | default dict) "core" | default "" | toString | regexMatch "^(unlimited|infinity|[1-9][0-9]*)$"
+    fail_msg: >-
+      "native.limits.nofile" ({{ .native.limits.nofile | default "" }}),
+      "native.limits.nproc" ({{ .native.limits.nproc | default "" }}),
+      "native.limits.memlock" ({{ .native.limits.memlock | default "" }}) and
+      "native.limits.core" ({{ .native.limits.core | default "" }}) must each be
+      "unlimited", "infinity" or a positive integer; they fill both the soft and the hard
+      entry of /etc/security/limits.d/99-kube.conf for every user and for root.

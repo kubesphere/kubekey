@@ -463,6 +463,69 @@ native:
       - ebtables
       - chrony
       - ipvsadm
+
+  # 写入 /etc/sysctl.d/zz-kubekey.conf 的内核参数，每次运行整文件重写并通过
+  # sysctl -p /etc/sysctl.d/zz-kubekey.conf 应用。
+  # "zz-" 前缀使该文件在字典序上排在所有 sysctl.d 文件之后（包括部分发行版用于
+  # 让 /etc/sysctl.conf 参与启动加载的 /etc/sysctl.d/99-sysctl.conf 符号链接），
+  # 因此这里设置的键最终以 KubeKey 的值为准。可自由增删改键值。
+  sysctl:
+    net.core.netdev_max_backlog: 65535
+    net.core.rmem_max: 33554432
+    net.core.wmem_max: 33554432
+    net.core.somaxconn: 32768
+    net.bridge.bridge-nf-call-arptables: 1
+    vm.max_map_count: 262144
+    vm.swappiness: 1
+    vm.overcommit_memory: 1
+    fs.inotify.max_user_instances: 524288
+    fs.inotify.max_user_watches: 524288
+    fs.pipe-max-size: 4194304
+    fs.aio-max-nr: 262144
+    kernel.pid_max: 4194304
+    kernel.watchdog_thresh: 5
+    kernel.hung_task_timeout_secs: 5
+  # 仅在具有 IPv4 地址的节点上写入
+  sysctl_ipv4:
+    net.bridge.bridge-nf-call-iptables: 1
+    net.ipv4.tcp_tw_reuse: 0
+    net.ipv4.ip_forward: 1
+    net.ipv4.ip_local_reserved_ports: 30000-32767
+    net.ipv4.tcp_max_syn_backlog: 1048576
+    net.ipv4.neigh.default.gc_thresh1: 512
+    net.ipv4.neigh.default.gc_thresh2: 2048
+    net.ipv4.neigh.default.gc_thresh3: 4096
+    net.ipv4.tcp_retries2: 15
+    net.ipv4.tcp_max_tw_buckets: 1048576
+    net.ipv4.tcp_max_orphans: 65535
+    net.ipv4.udp_rmem_min: 131072
+    net.ipv4.udp_wmem_min: 131072
+    net.ipv4.conf.all.rp_filter: 1
+    net.ipv4.conf.default.rp_filter: 1
+    net.ipv4.conf.all.arp_accept: 1
+    net.ipv4.conf.default.arp_accept: 1
+    net.ipv4.conf.all.arp_ignore: 1
+    net.ipv4.conf.default.arp_ignore: 1
+  # 仅在具有 IPv6 地址的节点上写入
+  sysctl_ipv6:
+    net.bridge.bridge-nf-call-ip6tables: 1
+    net.ipv6.conf.all.disable_ipv6: 0
+    net.ipv6.conf.default.disable_ipv6: 0
+    net.ipv6.conf.lo.disable_ipv6: 0
+    net.ipv6.conf.all.forwarding: 1
+    net.ipv6.conf.default.accept_dad: 0
+    net.ipv6.route.max_size: 65536
+    net.ipv6.neigh.default.retrans_time_ms: 1000
+
+  # 写入 /etc/security/limits.d/99-kube.conf 的 ulimit 值，每个值同时作为全部用户与
+  # root 的 soft、hard 限制。这些限制属于 PAM 机制，仅对登录会话（SSH、控制台、su、
+  # cron）生效，systemd 管理的服务（containerd、kubelet、kube-proxy 等）不受其约束；
+  # 容器继承的文件描述符限制请使用 cri.containerd.limit_nofile 修改。
+  limits:
+    nofile: 1048576
+    nproc: 65536
+    memlock: unlimited
+    core: unlimited
 ```
 
 ### 参数说明
@@ -477,6 +540,10 @@ native:
 | `native.localDNS` | 本地 DNS 解析文件列表（如 `/etc/hosts`），用于在安装期间提供临时域名解析。 |
 | `native.packages.debs` | 初始化时在每个节点安装的 Debian/Ubuntu 软件包，使用真实 `.deb` 包名。当 `kubernetes.kube_proxy.mode` 为 `nftables` 时会自动追加 `nftables`；当 inventory 中定义了非空的 `nfs` 组时，该组节点追加 `nfs-kernel-server`，其余节点追加 `nfs-common`。 |
 | `native.packages.rpms` | 初始化时在每个节点安装的 RHEL/CentOS 软件包，使用真实 RPM 包名（如 `conntrack-tools`）。当 `kubernetes.kube_proxy.mode` 为 `nftables` 时会自动追加 `nftables`；当 inventory 中定义了非空的 `nfs` 组时，所有节点追加 `nfs-utils`（该包同时提供 NFS 服务端与客户端）。 |
+| `native.sysctl` | 在所有节点上写入 `/etc/sysctl.d/zz-kubekey.conf` 的内核参数键值表（`key: value` 即 `key = value`）。文件名以 `zz-` 开头，在 sysctl.d 的字典序中排在最后，因此同名键以 KubeKey 的值为准，且不会修改 `/etc/sysctl.conf`。可自由增删改键值；键名只允许字母、数字、`_`、`.`、`/`、`-`，值必须是单行。 |
+| `native.sysctl_ipv4` | 与 `native.sysctl` 相同，但仅在具有 IPv4 地址的节点（`internal_ipv4` 非空）上写入。 |
+| `native.sysctl_ipv6` | 与 `native.sysctl` 相同，但仅在具有 IPv6 地址的节点（`internal_ipv6` 非空）上写入。 |
+| `native.limits` | 写入 `/etc/security/limits.d/99-kube.conf` 的 ulimit 键值表，包含 `nofile`、`nproc`、`memlock`、`core`；每个值同时用于全部用户与 `root` 的 soft 和 hard 限制，取值须为 `unlimited`、`infinity` 或正整数。这些限制仅对登录会话生效，容器继承的文件描述符限制由 `cri.containerd.limit_nofile` 控制。 |
 
 ---
 
