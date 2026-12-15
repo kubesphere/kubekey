@@ -470,62 +470,62 @@ native:
   # 让 /etc/sysctl.conf 参与启动加载的 /etc/sysctl.d/99-sysctl.conf 符号链接），
   # 因此这里设置的键最终以 KubeKey 的值为准。可自由增删改键值。
   sysctl:
-    net.core.netdev_max_backlog: 65535
-    net.core.rmem_max: 33554432
-    net.core.wmem_max: 33554432
-    net.core.somaxconn: 32768
-    net.bridge.bridge-nf-call-arptables: 1
-    vm.max_map_count: 262144
-    vm.swappiness: 1
-    vm.overcommit_memory: 1
-    fs.inotify.max_user_instances: 524288
-    fs.inotify.max_user_watches: 524288
-    fs.pipe-max-size: 4194304
-    fs.aio-max-nr: 262144
-    kernel.pid_max: 4194304
-    kernel.watchdog_thresh: 5
-    kernel.hung_task_timeout_secs: 5
+    net.core.netdev_max_backlog: 65535  # 网卡接收队列中待处理数据包的最大数量
+    net.core.rmem_max: 33554432  # 单个 socket 接收缓冲区上限（32 MiB）
+    net.core.wmem_max: 33554432  # 单个 socket 发送缓冲区上限（32 MiB）
+    net.core.somaxconn: 32768  # listen() 等待连接队列（backlog）的上限
+    net.bridge.bridge-nf-call-arptables: 1  # 桥接流量交由 arptables 处理（需加载 br_netfilter 模块）
+    vm.max_map_count: 262144  # 单进程可创建的内存映射（mmap）区域上限
+    vm.swappiness: 1  # 内核换出内存页的倾向，1 表示尽量不使用 swap
+    vm.overcommit_memory: 1  # 内存分配策略，1 表示总是允许过量分配
+    fs.inotify.max_user_instances: 524288  # 每个用户可创建的 inotify 实例上限
+    fs.inotify.max_user_watches: 524288  # 每个用户可注册的 inotify 监听项上限
+    fs.pipe-max-size: 4194304  # 单个管道缓冲区的最大字节数（4 MiB）
+    fs.aio-max-nr: 262144  # 系统范围内异步 IO（AIO）请求的最大数量
+    kernel.pid_max: 4194304  # 系统内 PID 的最大值
+    kernel.watchdog_thresh: 5  # 内核 softlockup/hardlockup 检测阈值（秒）
+    kernel.hung_task_timeout_secs: 5  # 任务不可中断睡眠超过该秒数时记为 hung task
   # 仅在具有 IPv4 地址的节点上写入
   sysctl_ipv4:
-    net.bridge.bridge-nf-call-iptables: 1
-    net.ipv4.tcp_tw_reuse: 0
-    net.ipv4.ip_forward: 1
-    net.ipv4.ip_local_reserved_ports: 30000-32767
-    net.ipv4.tcp_max_syn_backlog: 1048576
-    net.ipv4.neigh.default.gc_thresh1: 512
-    net.ipv4.neigh.default.gc_thresh2: 2048
-    net.ipv4.neigh.default.gc_thresh3: 4096
-    net.ipv4.tcp_retries2: 15
-    net.ipv4.tcp_max_tw_buckets: 1048576
-    net.ipv4.tcp_max_orphans: 65535
-    net.ipv4.udp_rmem_min: 131072
-    net.ipv4.udp_wmem_min: 131072
-    net.ipv4.conf.all.rp_filter: 1
-    net.ipv4.conf.default.rp_filter: 1
-    net.ipv4.conf.all.arp_accept: 1
-    net.ipv4.conf.default.arp_accept: 1
-    net.ipv4.conf.all.arp_ignore: 1
-    net.ipv4.conf.default.arp_ignore: 1
+    net.bridge.bridge-nf-call-iptables: 1  # 桥接流量交由 iptables 处理（需加载 br_netfilter 模块）
+    net.ipv4.tcp_tw_reuse: 0  # 是否允许复用 TIME_WAIT 连接发起新连接（1 允许，0 禁止）
+    net.ipv4.ip_forward: 1  # 开启 IPv4 转发（容器网络与路由必需）
+    net.ipv4.ip_local_reserved_ports: 30000-32767  # 保留给应用的本地端口范围，不参与内核自动分配（避开 NodePort 默认范围）
+    net.ipv4.tcp_max_syn_backlog: 1048576  # SYN 队列长度上限，即等待完成三次握手的连接数
+    net.ipv4.neigh.default.gc_thresh1: 512  # ARP 邻居表条目少于该值时不触发垃圾回收
+    net.ipv4.neigh.default.gc_thresh2: 2048  # ARP 邻居表条目超过该值后允许回收超龄条目
+    net.ipv4.neigh.default.gc_thresh3: 4096  # ARP 邻居表条目的硬上限，超过即强制回收
+    net.ipv4.tcp_retries2: 15  # 已建立连接的 TCP 数据重传上限，超过后断开连接
+    net.ipv4.tcp_max_tw_buckets: 1048576  # 系统内同时存在的 TIME_WAIT socket 最大数量
+    net.ipv4.tcp_max_orphans: 65535  # 系统内孤立 TCP socket（未关联用户文件句柄）的最大数量
+    net.ipv4.udp_rmem_min: 131072  # UDP socket 接收缓冲区的最小字节数
+    net.ipv4.udp_wmem_min: 131072  # UDP socket 发送缓冲区的最小字节数
+    net.ipv4.conf.all.rp_filter: 1  # 反向路径过滤策略，1 为严格模式（校验入接口与源路由一致）
+    net.ipv4.conf.default.rp_filter: 1  # 新建接口的反向路径过滤默认值
+    net.ipv4.conf.all.arp_accept: 1  # 收到未请求的 gratuitous ARP 时是否在 ARP 表中创建条目
+    net.ipv4.conf.default.arp_accept: 1  # 新建接口的 arp_accept 默认值
+    net.ipv4.conf.all.arp_ignore: 1  # ARP 应答策略，1 表示仅当目标地址为入接口本地地址时才应答
+    net.ipv4.conf.default.arp_ignore: 1  # 新建接口的 arp_ignore 默认值
   # 仅在具有 IPv6 地址的节点上写入
   sysctl_ipv6:
-    net.bridge.bridge-nf-call-ip6tables: 1
-    net.ipv6.conf.all.disable_ipv6: 0
-    net.ipv6.conf.default.disable_ipv6: 0
-    net.ipv6.conf.lo.disable_ipv6: 0
-    net.ipv6.conf.all.forwarding: 1
-    net.ipv6.conf.default.accept_dad: 0
-    net.ipv6.route.max_size: 65536
-    net.ipv6.neigh.default.retrans_time_ms: 1000
+    net.bridge.bridge-nf-call-ip6tables: 1  # 桥接流量交由 ip6tables 处理（需加载 br_netfilter 模块）
+    net.ipv6.conf.all.disable_ipv6: 0  # 在已有接口上启用 IPv6（0 启用，1 禁用）
+    net.ipv6.conf.default.disable_ipv6: 0  # 新建接口默认启用 IPv6
+    net.ipv6.conf.lo.disable_ipv6: 0  # 在回环接口 lo 上启用 IPv6
+    net.ipv6.conf.all.forwarding: 1  # 开启 IPv6 转发（容器网络与路由必需）
+    net.ipv6.conf.default.accept_dad: 0  # 新建接口禁用重复地址检测（DAD），地址可立即使用
+    net.ipv6.route.max_size: 65536  # IPv6 路由缓存的最大条目数
+    net.ipv6.neigh.default.retrans_time_ms: 1000  # IPv6 邻居发现（NDP）的重传间隔（毫秒）
 
   # 写入 /etc/security/limits.d/99-kube.conf 的 ulimit 值，每个值同时作为全部用户与
   # root 的 soft、hard 限制。这些限制属于 PAM 机制，仅对登录会话（SSH、控制台、su、
   # cron）生效，systemd 管理的服务（containerd、kubelet、kube-proxy 等）不受其约束；
   # 容器继承的文件描述符限制请使用 cri.containerd.limit_nofile 修改。
   limits:
-    nofile: 1048576
-    nproc: 65536
-    memlock: unlimited
-    core: unlimited
+    nofile: 1048576  # 单进程可打开的文件描述符上限
+    nproc: 65536  # 单用户可创建的进程/线程数上限
+    memlock: unlimited  # 可锁定内存（mlock）大小的上限，unlimited 表示不限制
+    core: unlimited  # core dump 文件大小上限，unlimited 表示不限制
 ```
 
 ### 参数说明
