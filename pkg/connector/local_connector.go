@@ -25,7 +25,6 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
-	"strings"
 
 	"github.com/cockroachdb/errors"
 	"k8s.io/klog/v2"
@@ -95,16 +94,6 @@ func (c *localConnector) Close(context.Context) error {
 
 // PutFile copies the src file to the dst file. src is the local filename, dst is the local filename.
 func (c *localConnector) PutFile(_ context.Context, src []byte, dst string, mode fs.FileMode) error {
-	if dst == "~" || strings.HasPrefix(dst, "~/") {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return errors.Wrapf(err, "failed to get local home directory for path %q", dst)
-		}
-		if home == "" {
-			return errors.Errorf("local home directory is empty for path %q", dst)
-		}
-		dst = expandTildePath(dst, home)
-	}
 	if _, err := os.Stat(filepath.Dir(dst)); err != nil {
 		if !os.IsNotExist(err) {
 			return errors.Wrapf(err, "failed to stat local dir %q", dst)
