@@ -52,7 +52,6 @@ type Connector interface {
 	// Close closes the connection and releases any resources.
 	Close(ctx context.Context) error
 	// PutFile copies a file from src (as bytes) to dst (remote path) with the specified file mode.
-	// A leading "~" or "~/" in dst is resolved against the destination user's home directory.
 	PutFile(ctx context.Context, src []byte, dst string, mode fs.FileMode) error
 	// FetchFile copies a file from src (remote path) to dst (local writer).
 	FetchFile(ctx context.Context, src string, dst io.Writer) error
