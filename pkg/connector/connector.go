@@ -142,6 +142,14 @@ func isLocalIP(ipAddr string) bool {
 
 func PutData(ctx context.Context, data []byte, dest string, mode fs.FileMode, conn Connector) error {
 	dest = filepath.ToSlash(dest)
+	// Resolve a leading "~" against the connector user's home before the
+	// destination is embedded in the quoted mv command, where a literal "~"
+	// would not be expanded by the shell.
+	var err error
+	dest, err = resolveDestinationHome(ctx, conn, dest)
+	if err != nil {
+		return err
+	}
 	// Use a relative temp name so that PutFile (which may prepend the
 	// connector's homedir to the destination) and the subsequent `mv` command
 	// (run with the connector's working directory as cwd) agree on where the
@@ -161,7 +169,7 @@ func PutData(ctx context.Context, data []byte, dest string, mode fs.FileMode, co
 
 	cmd := fmt.Sprintf("mkdir -p '%s' && mv '%s' '%s' || { rm -f '%s'; exit 1; }",
 		esc(path.Dir(dest)), esc(tmpDest), esc(dest), esc(tmpDest))
-	_, _, err := conn.ExecuteCommand(ctx, cmd)
+	_, _, err = conn.ExecuteCommand(ctx, cmd)
 
 	return err
 }

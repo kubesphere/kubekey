@@ -276,6 +276,21 @@ func (c *sshConnector) PutFile(_ context.Context, src []byte, dst string, mode f
 	return nil
 }
 
+// UserHomeDir returns the home directory of the configured SSH user on the
+// remote host. It resolves the user explicitly instead of relying on the SFTP
+// working directory, which need not be that user's home.
+func (c *sshConnector) UserHomeDir(ctx context.Context) (string, error) {
+	out, stderr, err := c.ExecuteCommand(ctx, fmt.Sprintf("getent passwd %s | cut -d: -f6", c.User))
+	if err != nil {
+		return "", errors.Wrapf(err, "failed to get home directory for user %q: %s", c.User, string(stderr))
+	}
+	home := strings.TrimSpace(string(out))
+	if home == "" {
+		return "", errors.Errorf("home directory for user %q is empty", c.User)
+	}
+	return home, nil
+}
+
 // FetchFile from remote node. src is the remote filename, dst is the local writer.
 func (c *sshConnector) FetchFile(_ context.Context, src string, dst io.Writer) error {
 	// create sftp client
