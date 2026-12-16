@@ -55,11 +55,15 @@
 # Reset local DNS for control_plane_endpoint to 127.0.0.1 and ::1.
 # This ensures the control_plane_endpoint resolves locally before kube-vip is running,
 # preventing failures for tasks that execute kubectl apply on the current node.
+# In kube-vip mode, nodes that also have the worker role keep the VIP mapping so
+# their kubelet, kube-proxy and kubectl clients can fail over through kube-vip
+# when the local API server is unavailable.
 - name: Join | Reset local DNS for control_plane_endpoint
   block:
     - name: Join | Reset local DNS on control plane nodes
       when:
         - or (.kubernetes.control_plane_endpoint.type | ne "local") (.kubernetes.control_plane_endpoint.local.address | empty)
+        - or (.kubernetes.control_plane_endpoint.type | ne "kube-vip") (.groups.kube_worker | default list | has .inventory_hostname | not)
         - .groups.kube_control_plane | default list | has .inventory_hostname
       loop: "{{ .native.localDNS | toJson }}"
       command: |
