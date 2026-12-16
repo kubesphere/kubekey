@@ -25,16 +25,14 @@
     fail_msg: >-
       This version of KubeKey only supports Kubernetes versions greater than or equal to {{ .cluster_require.kube_version_min_required }}. You are attempting to use version {{ .kubernetes.kube_version }}.
 
-- name: Kubernetes | Fail if kubelet duration values are invalid
+- name: Kubernetes | Fail if kubelet node status update frequency is invalid
   run_once: true
   assert:
     that:
-      - .kubernetes.kubelet.housekeeping_interval | toString | regexMatch "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
       - .kubernetes.kubelet.node_status_update_frequency | toString | regexMatch "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
     fail_msg: >-
-      kubernetes.kubelet.housekeeping_interval ({{ .kubernetes.kubelet.housekeeping_interval }})
-      and kubernetes.kubelet.node_status_update_frequency ({{ .kubernetes.kubelet.node_status_update_frequency }})
-      must be Go duration strings such as "10s" or "1m30s".
+      kubernetes.kubelet.node_status_update_frequency ({{ .kubernetes.kubelet.node_status_update_frequency }})
+      must be a Go duration string such as "10s" or "1m30s".
 
 - name: Kubernetes | Fail if kubelet image pull parallelism is invalid
   run_once: true

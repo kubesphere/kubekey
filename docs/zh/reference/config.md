@@ -562,9 +562,6 @@ kubernetes:
     container_log_max_size: 5Mi
     # 保留的容器日志文件数量
     container_log_max_files: 3
-    # cAdvisor 采集节点资源数据的周期，以 --housekeeping-interval 参数传给 kubelet；
-    # 过小会增加 kubelet 的 CPU 占用，过大会导致 HPA 扩容与监控数据延迟
-    housekeeping_interval: 10s
     # kubelet 向 API Server 上报节点状态的周期（nodeStatusUpdateFrequency）；
     # 大规模节点集群建议调大（如 30s），避免节点心跳打爆 API Server
     node_status_update_frequency: 10s
@@ -587,7 +584,12 @@ kubernetes:
     # serialize_image_pulls 为 false 时的最大并行拉取镜像数，否则必须为 1；
     # 需要 Kubernetes 1.27 及以上版本（更早版本的 KubeletConfiguration 没有该字段）
     max_parallel_image_pulls: 1
-    # extra_args:
+    # 传递给 kubelet 的额外命令行参数，通过 nodeRegistration.kubeletExtraArgs 下发；
+    # 键为不带 "--" 前缀的参数名
+    extra_args:
+      # cAdvisor 采集节点资源数据的周期；过小会增加 kubelet 的 CPU 占用，
+      # 过大会导致 HPA 扩容与监控数据延迟
+      housekeeping-interval: 10s
 
   # 指定控制平面的稳定 IP 地址或 DNS 名称
   # 高可用场景下建议设置为 DNS 名称
@@ -746,7 +748,7 @@ kubernetes:
 | `kubernetes.kubelet.pod_pids_limit` | 每个 Pod 可以使用的最大 PID 数量。 |
 | `kubernetes.kubelet.container_log_max_size` | 单个容器日志文件在轮转前的最大大小。 |
 | `kubernetes.kubelet.container_log_max_files` | 保留的旧容器日志文件数量。 |
-| `kubernetes.kubelet.housekeeping_interval` | cAdvisor 采集节点资源数据的周期，以 `--housekeeping-interval` 参数传给 kubelet。过小会增加 kubelet 的 CPU 占用，过大会导致 HPA 扩缩容与监控数据延迟。 |
+| `kubernetes.kubelet.extra_args` | 传递给 kubelet 的额外命令行参数，通过 `nodeRegistration.kubeletExtraArgs` 下发，键为不带 `--` 前缀的参数名（例如 `housekeeping-interval: 10s`）。 |
 | `kubernetes.kubelet.node_status_update_frequency` | kubelet 向 API Server 上报节点状态的周期（`nodeStatusUpdateFrequency`）。大规模节点集群建议调大（如 `30s`），避免状态上报打爆 API Server。 |
 | `kubernetes.kubelet.kube_reserved` | 为 Kubernetes 系统组件（kubelet、kube-proxy 等）预留的资源量，键为资源名（如 `cpu`、`memory`）。 |
 | `kubernetes.kubelet.system_reserved` | 为操作系统组件（systemd、sshd 等）预留的资源量，键为资源名（如 `cpu`、`memory`）。 |

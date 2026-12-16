@@ -566,10 +566,6 @@ kubernetes:
     container_log_max_size: 5Mi
     # Number of container log files to retain
     container_log_max_files: 3
-    # Interval at which cAdvisor collects node resource statistics, passed to the
-    # kubelet as --housekeeping-interval; smaller values increase kubelet CPU usage
-    # and larger values delay HPA scaling and monitoring data
-    housekeeping_interval: 10s
     # How often the kubelet reports node status to the API server
     # (nodeStatusUpdateFrequency); large clusters should raise it (e.g. 30s) to
     # avoid overwhelming the API server with node heartbeats
@@ -594,7 +590,14 @@ kubernetes:
     # false, and must be 1 otherwise; requires Kubernetes >= 1.27 (the
     # maxParallelImagePulls field does not exist in earlier versions)
     max_parallel_image_pulls: 1
-    # extra_args:
+    # Extra command-line arguments passed to the kubelet, rendered into
+    # nodeRegistration.kubeletExtraArgs; keys are flag names without the
+    # leading "--"
+    extra_args:
+      # Interval at which cAdvisor collects node resource statistics; smaller
+      # values increase kubelet CPU usage and larger values delay HPA scaling
+      # and monitoring data
+      housekeeping-interval: 10s
 
   # Specify a stable IP address or DNS name for the control plane
   # For high availability, it is recommended to set control_plane_endpoint to a DNS name
@@ -758,7 +761,7 @@ kubernetes:
 | `kubernetes.kubelet.pod_pids_limit` | Maximum number of PIDs that each Pod can use. |
 | `kubernetes.kubelet.container_log_max_size` | Maximum size of a single container log file before rotation. |
 | `kubernetes.kubelet.container_log_max_files` | Number of old container log files to retain. |
-| `kubernetes.kubelet.housekeeping_interval` | Interval at which cAdvisor collects node resource statistics, passed to the kubelet as the `--housekeeping-interval` flag. Smaller values increase kubelet CPU usage; larger values delay HPA scaling and monitoring data. |
+| `kubernetes.kubelet.extra_args` | Extra command-line arguments passed to the kubelet, rendered into `nodeRegistration.kubeletExtraArgs`; keys are flag names without the leading `--` (e.g. `housekeeping-interval: 10s`). |
 | `kubernetes.kubelet.node_status_update_frequency` | How often the kubelet reports node status to the API server (`nodeStatusUpdateFrequency`). Large clusters should raise it (e.g. `30s`) to avoid overwhelming the API server with node heartbeats. |
 | `kubernetes.kubelet.kube_reserved` | Resources reserved for Kubernetes system daemons (kubelet, kube-proxy, ...), keyed by resource name (`cpu`, `memory`, ...). |
 | `kubernetes.kubelet.system_reserved` | Resources reserved for operating system daemons (systemd, sshd, ...), keyed by resource name (`cpu`, `memory`, ...). |

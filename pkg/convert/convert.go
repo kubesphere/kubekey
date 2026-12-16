@@ -828,8 +828,6 @@ func (r *Result) convertKubeletConfiguration(cfg map[string]any, kubelet map[str
 			if n, ok := toInt(val); ok {
 				kubelet["container_log_max_files"] = n
 			}
-		case "housekeepingInterval":
-			kubelet["housekeeping_interval"] = val
 		case "nodeStatusUpdateFrequency":
 			kubelet["node_status_update_frequency"] = val
 		case "kubeReserved":

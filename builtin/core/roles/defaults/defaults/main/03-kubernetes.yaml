@@ -70,10 +70,6 @@ kubernetes:
 #    feature_gates:
     container_log_max_size: 5Mi
     container_log_max_files: 3
-    # Interval at which cAdvisor collects node resource statistics. Passed to the
-    # kubelet as the --housekeeping-interval flag; smaller values raise kubelet
-    # CPU usage and larger values delay HPA scaling and monitoring data.
-    housekeeping_interval: 10s
     # How often the kubelet reports node status to the API server
     # (nodeStatusUpdateFrequency). Large clusters should raise it (e.g. 30s) to
     # avoid overwhelming the API server with node heartbeats.
@@ -98,7 +94,14 @@ kubernetes:
     # false; must be 1 otherwise. Requires Kubernetes >= 1.27 (the
     # maxParallelImagePulls field does not exist in earlier versions).
     max_parallel_image_pulls: 1
-#    extra_args:
+    # Extra command-line arguments passed to the kubelet on every node, rendered
+    # into nodeRegistration.kubeletExtraArgs. Keys are flag names without the
+    # leading "--".
+    extra_args:
+      # Interval at which cAdvisor collects node resource statistics. Smaller
+      # values raise kubelet CPU usage; larger values delay HPA scaling and
+      # monitoring data.
+      housekeeping-interval: 10s
 #    extra_config:   # Extra fields merged into KubeletConfiguration (e.g. maxOpenFiles, eventRecordQPS)
 #      maxOpenFiles: 1000000
 
