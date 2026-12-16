@@ -126,9 +126,27 @@
       echo "LABEL={{ first .item }} $MOUNT_POINT ext4 defaults 0 0" >> /etc/fstab
     fi
 
+- name: Kube-vip | Use super-admin kubeconfig during kubeadm init
+  when:
+    - eq .kubernetes.control_plane_endpoint.type "kube_vip"
+    - or (.kubernetes.roles | has "master") (.kubernetes.roles | has "control-plane")
+    - .kube_version | semverCompare ">=v1.29.0"
+    - .cloud_config.runcmd | default list | join " " | contains "kubeadm init"
+  command: |
+    sed -i 's#path: /etc/kubernetes/admin.conf#path: /etc/kubernetes/super-admin.conf#' /etc/kubernetes/manifests/kube-vip.yaml
+
 - name: Deal runcmd
   loop: "{{ .cloud_config.runcmd | toJson }}"
   command: "{{ .item }}"
+
+- name: Kube-vip | Restore admin kubeconfig after kubeadm init
+  when:
+    - eq .kubernetes.control_plane_endpoint.type "kube_vip"
+    - or (.kubernetes.roles | has "master") (.kubernetes.roles | has "control-plane")
+    - .kube_version | semverCompare ">=v1.29.0"
+    - .cloud_config.runcmd | default list | join " " | contains "kubeadm init"
+  command: |
+    sed -i 's#path: /etc/kubernetes/super-admin.conf#path: /etc/kubernetes/admin.conf#' /etc/kubernetes/manifests/kube-vip.yaml
 
 - name: Sync kubeconfig to current user
   copy:
