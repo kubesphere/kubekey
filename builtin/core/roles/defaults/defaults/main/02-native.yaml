@@ -100,13 +100,19 @@ native:
     net.ipv6.route.max_size: 65536
     net.ipv6.neigh.default.retrans_time_ms: 1000
 
-  # Limits written to /etc/security/limits.d/99-kube.conf. Each value fills both the
-  # soft and the hard entry for every user and for root. These limits are a PAM
-  # mechanism: they only apply to login sessions (SSH, console, su, cron), while
-  # systemd-managed services (containerd, kubelet, kube-proxy, ...) ignore them.
-  # Use cri.containerd.limit_nofile to change the limit that containers inherit.
+  # Limits written to /etc/security/limits.d/99-kube.conf. Each key is a
+  # "<type> <item>" pair ("soft" or "hard" followed by the resource name, e.g.
+  # "soft nofile") and each entry is written for every user and explicitly for
+  # root. These limits are a PAM mechanism: they only apply to login sessions
+  # (SSH, console, su, cron), while systemd-managed services (containerd,
+  # kubelet, kube-proxy, ...) ignore them. Use cri.containerd.limit_nofile to
+  # change the limit that containers inherit.
   limits:
-    nofile: 1048576
-    nproc: 65536
-    memlock: unlimited
-    core: unlimited
+    "soft nofile": 1048576
+    "hard nofile": 1048576
+    "soft nproc": 65536
+    "hard nproc": 65536
+    "soft memlock": unlimited
+    "hard memlock": unlimited
+    "soft core": unlimited
+    "hard core": unlimited

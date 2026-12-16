@@ -517,15 +517,20 @@ native:
     net.ipv6.route.max_size: 65536  # IPv6 路由缓存的最大条目数
     net.ipv6.neigh.default.retrans_time_ms: 1000  # IPv6 邻居发现（NDP）的重传间隔（毫秒）
 
-  # 写入 /etc/security/limits.d/99-kube.conf 的 ulimit 值，每个值同时作为全部用户与
-  # root 的 soft、hard 限制。这些限制属于 PAM 机制，仅对登录会话（SSH、控制台、su、
-  # cron）生效，systemd 管理的服务（containerd、kubelet、kube-proxy 等）不受其约束；
-  # 容器继承的文件描述符限制请使用 cri.containerd.limit_nofile 修改。
+  # 写入 /etc/security/limits.d/99-kube.conf 的 ulimit 配置，键为 "<类型> <资源>"
+  # （"soft" 或 "hard" 加资源名，如 "soft nofile"），每个条目同时写入全部用户（*）
+  # 与 root。这些限制属于 PAM 机制，仅对登录会话（SSH、控制台、su、cron）生效，
+  # systemd 管理的服务（containerd、kubelet、kube-proxy 等）不受其约束；容器继承的
+  # 文件描述符限制请使用 cri.containerd.limit_nofile 修改。
   limits:
-    nofile: 1048576  # 单进程可打开的文件描述符上限
-    nproc: 65536  # 单用户可创建的进程/线程数上限
-    memlock: unlimited  # 可锁定内存（mlock）大小的上限，unlimited 表示不限制
-    core: unlimited  # core dump 文件大小上限，unlimited 表示不限制
+    "soft nofile": 1048576  # 单进程可打开的文件描述符上限（软限制）
+    "hard nofile": 1048576  # 单进程可打开的文件描述符上限（硬限制）
+    "soft nproc": 65536  # 单用户可创建的进程/线程数上限（软限制）
+    "hard nproc": 65536  # 单用户可创建的进程/线程数上限（硬限制）
+    "soft memlock": unlimited  # 可锁定内存（mlock）大小的上限（软限制），unlimited 表示不限制
+    "hard memlock": unlimited  # 可锁定内存（mlock）大小的上限（硬限制），unlimited 表示不限制
+    "soft core": unlimited  # core dump 文件大小上限（软限制），unlimited 表示不限制
+    "hard core": unlimited  # core dump 文件大小上限（硬限制），unlimited 表示不限制
 ```
 
 ### 参数说明
@@ -543,7 +548,7 @@ native:
 | `native.sysctl` | 在所有节点上写入 `/etc/sysctl.d/zz-kubekey.conf` 的内核参数键值表（`key: value` 即 `key = value`）。文件名以 `zz-` 开头，在 sysctl.d 的字典序中排在最后，因此同名键以 KubeKey 的值为准，且不会修改 `/etc/sysctl.conf`。可自由增删改键值；键名只允许字母、数字、`_`、`.`、`/`、`-`，值必须是单行。 |
 | `native.sysctl_ipv4` | 与 `native.sysctl` 相同，但仅在具有 IPv4 地址的节点（`internal_ipv4` 非空）上写入。 |
 | `native.sysctl_ipv6` | 与 `native.sysctl` 相同，但仅在具有 IPv6 地址的节点（`internal_ipv6` 非空）上写入。 |
-| `native.limits` | 写入 `/etc/security/limits.d/99-kube.conf` 的 ulimit 键值表，包含 `nofile`、`nproc`、`memlock`、`core`；每个值同时用于全部用户与 `root` 的 soft 和 hard 限制，取值须为 `unlimited`、`infinity` 或正整数。这些限制仅对登录会话生效，容器继承的文件描述符限制由 `cri.containerd.limit_nofile` 控制。 |
+| `native.limits` | 写入 `/etc/security/limits.d/99-kube.conf` 的 ulimit 键值表，键为 `<类型> <资源>`（`soft` 或 `hard` 加小写资源名，如 `soft nofile`、`hard nproc`），每个条目同时用于全部用户（`*`）与 `root`，取值须为 `unlimited`、`infinity` 或正整数。这些限制仅对登录会话生效，容器继承的文件描述符限制由 `cri.containerd.limit_nofile` 控制。 |
 
 ---
 

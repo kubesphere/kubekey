@@ -522,16 +522,22 @@ native:
     net.ipv6.route.max_size: 65536  # Maximum number of entries in the IPv6 route cache
     net.ipv6.neigh.default.retrans_time_ms: 1000  # IPv6 neighbour discovery (NDP) retransmission interval in milliseconds
 
-  # Limits written to /etc/security/limits.d/99-kube.conf. Each value fills both the
-  # soft and the hard entry for every user and for root. These limits are a PAM
-  # mechanism: they only apply to login sessions (SSH, console, su, cron), while
-  # systemd-managed services (containerd, kubelet, kube-proxy, ...) ignore them.
-  # Use cri.containerd.limit_nofile to change the limit that containers inherit.
+  # Limits written to /etc/security/limits.d/99-kube.conf. Each key is a
+  # "<type> <item>" pair ("soft" or "hard" followed by the resource name, e.g.
+  # "soft nofile") and each entry is written for every user and explicitly for
+  # root. These limits are a PAM mechanism: they only apply to login sessions
+  # (SSH, console, su, cron), while systemd-managed services (containerd,
+  # kubelet, kube-proxy, ...) ignore them. Use cri.containerd.limit_nofile to
+  # change the limit that containers inherit.
   limits:
-    nofile: 1048576  # Maximum number of open file descriptors per process
-    nproc: 65536  # Maximum number of processes/threads per user
-    memlock: unlimited  # Maximum lockable memory (mlock) size; unlimited means no limit
-    core: unlimited  # Maximum core dump file size; unlimited means no limit
+    "soft nofile": 1048576  # Soft limit on the number of open file descriptors per process
+    "hard nofile": 1048576  # Hard limit on the number of open file descriptors per process
+    "soft nproc": 65536  # Soft limit on the number of processes/threads per user
+    "hard nproc": 65536  # Hard limit on the number of processes/threads per user
+    "soft memlock": unlimited  # Soft limit on lockable memory (mlock) size; unlimited means no limit
+    "hard memlock": unlimited  # Hard limit on lockable memory (mlock) size; unlimited means no limit
+    "soft core": unlimited  # Soft limit on core dump file size; unlimited means no limit
+    "hard core": unlimited  # Hard limit on core dump file size; unlimited means no limit
 ```
 
 ### Parameter Descriptions
@@ -549,7 +555,7 @@ native:
 | `native.sysctl` | Map of kernel parameters written to `/etc/sysctl.d/zz-kubekey.conf` on every node (`key: value` is written as `key = value`). The `zz-` prefix makes the file the last one in sysctl.d lexicographic order, so KubeKey wins for the keys set here, and `/etc/sysctl.conf` is left untouched. Keys may be added, changed or removed freely; a key may only contain letters, digits, `_`, `.`, `/` and `-`, and a value must be a single line. |
 | `native.sysctl_ipv4` | Same as `native.sysctl`, but written only on nodes that have an IPv4 address (`internal_ipv4` is not empty). |
 | `native.sysctl_ipv6` | Same as `native.sysctl`, but written only on nodes that have an IPv6 address (`internal_ipv6` is not empty). |
-| `native.limits` | Map of ulimit values written to `/etc/security/limits.d/99-kube.conf`, with the keys `nofile`, `nproc`, `memlock` and `core`. Each value fills both the soft and the hard entry for every user and for `root`, and must be `unlimited`, `infinity` or a positive integer. These limits only apply to login sessions; the descriptor limit inherited by containers is set by `cri.containerd.limit_nofile`. |
+| `native.limits` | Map of ulimit entries written to `/etc/security/limits.d/99-kube.conf`. Each key is a `<type> <item>` pair with type `soft` or `hard` and a lowercase item name (e.g. `soft nofile`, `hard nproc`); each entry is written for every user (`*`) and explicitly for `root`, and must be `unlimited`, `infinity` or a positive integer. These limits only apply to login sessions; the descriptor limit inherited by containers is set by `cri.containerd.limit_nofile`. |
 
 ---
 

@@ -139,20 +139,21 @@
       shell-special characters. Every entry is written to /etc/sysctl.d/zz-kubekey.conf as
       "key = value".
 
-# native.limits values are written verbatim to /etc/security/limits.d/99-kube.conf.
-# PAM ignores a malformed line and the login session silently keeps the previous
-# limit, so validate the values here instead.
+# native.limits entries are written verbatim to /etc/security/limits.d/99-kube.conf
+# as "<user> <type> <item> <value>" lines. PAM ignores a malformed line and the
+# login session silently keeps the previous limit, so validate the keys and
+# values here instead.
 - name: OS | Fail if the configured ulimit values are invalid
   assert:
-    that:
-      - index (.native.limits | default dict) "nofile" | default "" | toString | regexMatch "^(unlimited|infinity|[1-9][0-9]*)$"
-      - index (.native.limits | default dict) "nproc" | default "" | toString | regexMatch "^(unlimited|infinity|[1-9][0-9]*)$"
-      - index (.native.limits | default dict) "memlock" | default "" | toString | regexMatch "^(unlimited|infinity|[1-9][0-9]*)$"
-      - index (.native.limits | default dict) "core" | default "" | toString | regexMatch "^(unlimited|infinity|[1-9][0-9]*)$"
+    that: |-
+      {{- $ok := true -}}
+      {{- range $k, $v := .native.limits | default dict -}}
+      {{- if not (regexMatch "^(soft|hard) [a-z]+$" $k) -}}{{- $ok = false -}}{{- end -}}
+      {{- if not (regexMatch "^(unlimited|infinity|[1-9][0-9]*)$" (toString $v)) -}}{{- $ok = false -}}{{- end -}}
+      {{- end -}}
+      {{ $ok }}
     fail_msg: >-
-      "native.limits.nofile" ({{ .native.limits.nofile | default "" }}),
-      "native.limits.nproc" ({{ .native.limits.nproc | default "" }}),
-      "native.limits.memlock" ({{ .native.limits.memlock | default "" }}) and
-      "native.limits.core" ({{ .native.limits.core | default "" }}) must each be
-      "unlimited", "infinity" or a positive integer; they fill both the soft and the hard
-      entry of /etc/security/limits.d/99-kube.conf for every user and for root.
+      Every "native.limits" key must be a "<type> <item>" pair with type "soft" or "hard"
+      and a lowercase item name (e.g. "soft nofile", "hard nproc"), and every value must be
+      "unlimited", "infinity" or a positive integer. Each entry fills both the "*" and the
+      "root" lines of /etc/security/limits.d/99-kube.conf.

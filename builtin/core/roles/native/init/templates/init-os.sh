@@ -75,23 +75,12 @@ EOF
 # containers inherit, modify the container runtime's systemd unit instead
 # (cri.containerd.limit_nofile). The values come from native.limits.
 cat << 'EOF' | tee /etc/security/limits.d/99-kube.conf
-* soft nofile {{ .native.limits.nofile }}
-* hard nofile {{ .native.limits.nofile }}
-* soft nproc {{ .native.limits.nproc }}
-* hard nproc {{ .native.limits.nproc }}
-* soft memlock {{ .native.limits.memlock }}
-* hard memlock {{ .native.limits.memlock }}
-* soft core {{ .native.limits.core }}
-* hard core {{ .native.limits.core }}
-
-root soft nofile {{ .native.limits.nofile }}
-root hard nofile {{ .native.limits.nofile }}
-root soft nproc {{ .native.limits.nproc }}
-root hard nproc {{ .native.limits.nproc }}
-root soft memlock {{ .native.limits.memlock }}
-root hard memlock {{ .native.limits.memlock }}
-root soft core {{ .native.limits.core }}
-root hard core {{ .native.limits.core }}
+{{- range $key, $value := .native.limits }}
+* {{ $key }} {{ $value }}
+{{- end }}
+{{- range $key, $value := .native.limits }}
+root {{ $key }} {{ $value }}
+{{- end }}
 EOF
 
 # ------------------------ 4. Firewall Configurations ---------------------------
