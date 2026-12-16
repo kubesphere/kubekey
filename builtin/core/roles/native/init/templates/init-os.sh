@@ -277,7 +277,7 @@ for dnsFile in {{ .native.localDNS | join " " }}; do
 {{ index $.hostvars . "internal_ipv4" }} {{ index $.hostvars . "hostname" }}
   {{- end }}
   {{- if (index $.hostvars . "internal_ipv6") | empty | not }}
-{{ index $.hostvars . "internal_ipv4" }} {{ index $.hostvars . "hostname" }}
+{{ index $.hostvars . "internal_ipv6" }} {{ index $.hostvars . "hostname" }}
   {{- end }}
 {{- end }}
 # kubekey hosts END
