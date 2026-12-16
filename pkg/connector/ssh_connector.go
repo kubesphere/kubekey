@@ -251,6 +251,24 @@ func (c *sshConnector) PutFile(_ context.Context, src []byte, dst string, mode f
 		return errors.Wrap(err, "failed to create sftp client")
 	}
 	defer sftpClient.Close()
+
+	return putSFTPFile(sftpClient, src, dst, mode)
+}
+
+// putSFTPFile writes src to dst through an SFTP client. A leading "~" or "~/"
+// is resolved against the remote working directory, which is the SFTP user's
+// home directory when the session starts.
+func putSFTPFile(sftpClient *sftp.Client, src []byte, dst string, mode fs.FileMode) error {
+	if dst == "~" || strings.HasPrefix(dst, "~/") {
+		home, err := sftpClient.Getwd()
+		if err != nil {
+			return errors.Wrap(err, "failed to get remote home directory")
+		}
+		if home == "" {
+			return errors.New("remote home directory is empty")
+		}
+		dst = expandTildePath(dst, home)
+	}
 	// create remote file
 	if _, err := sftpClient.Stat(filepath.Dir(dst)); err != nil {
 		if !os.IsNotExist(err) {
