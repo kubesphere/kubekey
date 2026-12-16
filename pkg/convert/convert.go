@@ -828,6 +828,28 @@ func (r *Result) convertKubeletConfiguration(cfg map[string]any, kubelet map[str
 			if n, ok := toInt(val); ok {
 				kubelet["container_log_max_files"] = n
 			}
+		case "housekeepingInterval":
+			kubelet["housekeeping_interval"] = val
+		case "nodeStatusUpdateFrequency":
+			kubelet["node_status_update_frequency"] = val
+		case "kubeReserved":
+			if m, ok := val.(map[string]any); ok {
+				kubelet["kube_reserved"] = m
+			}
+		case "systemReserved":
+			if m, ok := val.(map[string]any); ok {
+				kubelet["system_reserved"] = m
+			}
+		case "evictionHard":
+			if m, ok := val.(map[string]any); ok {
+				kubelet["eviction_hard"] = m
+			}
+		case "serializeImagePulls":
+			kubelet["serialize_image_pulls"] = val
+		case "maxParallelImagePulls":
+			if n, ok := toInt(val); ok {
+				kubelet["max_parallel_image_pulls"] = n
+			}
 		case "featureGates":
 			if fg, ok := val.(map[string]any); ok {
 				kubelet["feature_gates"] = fg

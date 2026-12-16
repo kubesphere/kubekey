@@ -28,6 +28,10 @@ nodeRegistration:
     - name: pod-infra-container-image
       value: "{{ .kubernetes.sandbox_image.registry }}/{{ .kubernetes.sandbox_image.repository }}:{{ .kubernetes.sandbox_image.tag }}"
 {{- end }}
+{{- if .kubernetes.kubelet.housekeeping_interval | empty | not }}
+    - name: housekeeping-interval
+      value: {{ .kubernetes.kubelet.housekeeping_interval }}
+{{- end }}
 {{- if .kubernetes.kubelet.extra_args | empty | not }}
 {{ mapToNamedStringArgs .kubernetes.kubelet.extra_args | toYaml | indent 4 }}
 {{- end }}

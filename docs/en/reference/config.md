@@ -566,6 +566,34 @@ kubernetes:
     container_log_max_size: 5Mi
     # Number of container log files to retain
     container_log_max_files: 3
+    # Interval at which cAdvisor collects node resource statistics, passed to the
+    # kubelet as --housekeeping-interval; smaller values increase kubelet CPU usage
+    # and larger values delay HPA scaling and monitoring data
+    housekeeping_interval: 10s
+    # How often the kubelet reports node status to the API server
+    # (nodeStatusUpdateFrequency); large clusters should raise it (e.g. 30s) to
+    # avoid overwhelming the API server with node heartbeats
+    node_status_update_frequency: 10s
+    # Resources reserved for Kubernetes system daemons (kubelet, kube-proxy, ...)
+    kube_reserved:
+      cpu: 200m
+      memory: 250Mi
+    # Resources reserved for operating system daemons (systemd, sshd, ...)
+    system_reserved:
+      cpu: 200m
+      memory: 250Mi
+    # Hard eviction thresholds keyed by eviction signal (e.g. memory.available,
+    # nodefs.available, imagefs.available, nodefs.inodesFree, pid.available);
+    # a pod is evicted as soon as a signal crosses its threshold
+    eviction_hard:
+      memory.available: 5%
+      pid.available: 10%
+    # Pull images one at a time; set to false to pull images concurrently
+    serialize_image_pulls: true
+    # Maximum number of concurrent image pulls when serialize_image_pulls is
+    # false, and must be 1 otherwise; requires Kubernetes >= 1.27 (the
+    # maxParallelImagePulls field does not exist in earlier versions)
+    max_parallel_image_pulls: 1
     # extra_args:
 
   # Specify a stable IP address or DNS name for the control plane
@@ -730,6 +758,13 @@ kubernetes:
 | `kubernetes.kubelet.pod_pids_limit` | Maximum number of PIDs that each Pod can use. |
 | `kubernetes.kubelet.container_log_max_size` | Maximum size of a single container log file before rotation. |
 | `kubernetes.kubelet.container_log_max_files` | Number of old container log files to retain. |
+| `kubernetes.kubelet.housekeeping_interval` | Interval at which cAdvisor collects node resource statistics, passed to the kubelet as the `--housekeeping-interval` flag. Smaller values increase kubelet CPU usage; larger values delay HPA scaling and monitoring data. |
+| `kubernetes.kubelet.node_status_update_frequency` | How often the kubelet reports node status to the API server (`nodeStatusUpdateFrequency`). Large clusters should raise it (e.g. `30s`) to avoid overwhelming the API server with node heartbeats. |
+| `kubernetes.kubelet.kube_reserved` | Resources reserved for Kubernetes system daemons (kubelet, kube-proxy, ...), keyed by resource name (`cpu`, `memory`, ...). |
+| `kubernetes.kubelet.system_reserved` | Resources reserved for operating system daemons (systemd, sshd, ...), keyed by resource name (`cpu`, `memory`, ...). |
+| `kubernetes.kubelet.eviction_hard` | Hard eviction thresholds keyed by eviction signal (`memory.available`, `nodefs.available`, `imagefs.available`, `nodefs.inodesFree`, `pid.available`, ...), with thresholds such as `500Mi` or `10%`. A pod is evicted as soon as a signal crosses its threshold. |
+| `kubernetes.kubelet.serialize_image_pulls` | Whether to pull images one at a time (`serializeImagePulls`). Set to `false` to pull images concurrently. |
+| `kubernetes.kubelet.max_parallel_image_pulls` | Maximum number of concurrent image pulls (`maxParallelImagePulls`); must be 1 while `serialize_image_pulls` is `true`. Requires Kubernetes 1.27 or later. |
 | `kubernetes.control_plane_endpoint.host` | Stable access address (IP or DNS) for the control plane. |
 | `kubernetes.control_plane_endpoint.port` | Control plane endpoint port. |
 | `kubernetes.control_plane_endpoint.type` | Load balancing implementation type: `local` (local resolution), `kube-vip` (VIP-based), `haproxy`. |

@@ -154,6 +154,19 @@ spec:
       pod_pids_limit: 10000
       container_log_max_size: 5Mi
       container_log_max_files: 3
+      housekeeping_interval: 10s
+      node_status_update_frequency: 10s
+      kube_reserved:
+        cpu: 200m
+        memory: 250Mi
+      system_reserved:
+        cpu: 200m
+        memory: 250Mi
+      eviction_hard:
+        memory.available: 5%
+        pid.available: 10%
+      serialize_image_pulls: true
+      max_parallel_image_pulls: 1
 
     # Control plane endpoint
     control_plane_endpoint:

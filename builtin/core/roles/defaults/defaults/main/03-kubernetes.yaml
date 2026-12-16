@@ -70,6 +70,34 @@ kubernetes:
 #    feature_gates:
     container_log_max_size: 5Mi
     container_log_max_files: 3
+    # Interval at which cAdvisor collects node resource statistics. Passed to the
+    # kubelet as the --housekeeping-interval flag; smaller values raise kubelet
+    # CPU usage and larger values delay HPA scaling and monitoring data.
+    housekeeping_interval: 10s
+    # How often the kubelet reports node status to the API server
+    # (nodeStatusUpdateFrequency). Large clusters should raise it (e.g. 30s) to
+    # avoid overwhelming the API server with node heartbeats.
+    node_status_update_frequency: 10s
+    # Resources reserved for Kubernetes system daemons (kubelet, kube-proxy, ...).
+    kube_reserved:
+      cpu: 200m
+      memory: 250Mi
+    # Resources reserved for operating system daemons (systemd, sshd, ...).
+    system_reserved:
+      cpu: 200m
+      memory: 250Mi
+    # Hard eviction thresholds keyed by eviction signal (e.g. memory.available,
+    # nodefs.available, imagefs.available, nodefs.inodesFree, pid.available).
+    # A pod is evicted as soon as a signal crosses its threshold.
+    eviction_hard:
+      memory.available: 5%
+      pid.available: 10%
+    # Pull images one at a time. Set to false to pull images concurrently.
+    serialize_image_pulls: true
+    # Maximum number of concurrent image pulls when serialize_image_pulls is
+    # false; must be 1 otherwise. Requires Kubernetes >= 1.27 (the
+    # maxParallelImagePulls field does not exist in earlier versions).
+    max_parallel_image_pulls: 1
 #    extra_args:
 #    extra_config:   # Extra fields merged into KubeletConfiguration (e.g. maxOpenFiles, eventRecordQPS)
 #      maxOpenFiles: 1000000
