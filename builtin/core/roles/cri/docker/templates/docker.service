@@ -28,13 +28,9 @@ StartLimitInterval=60s
 
 # Having non-zero Limit*s causes performance problems due to accounting overhead
 # in the kernel. We recommend using cgroups to do container-local accounting.
-# LimitNOFILE is intentionally commented out: a high value is inherited by every
-# container spawned by docker/containerd, forcing in-container subprocesses that
-# close inherited FDs (e.g. Python 2 subprocess.Popen with close_fds=True) to
-# scan up to that many file descriptors on every spawn, which is very slow.
-# Let it fall back to the systemd default (1024:524288) so high-FD workloads can
-# still raise their own limit via ulimit/setrlimit in the container entrypoint.
-# LimitNOFILE=infinity
+# File descriptor limit of the docker daemon. Containers are spawned by
+# containerd and inherit cri.containerd.limit_nofile instead.
+LimitNOFILE={{ .cri.docker.limit_nofile | default "1024:1048576" }}
 LimitNPROC=infinity
 LimitCORE=infinity
 

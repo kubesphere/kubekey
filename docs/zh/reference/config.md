@@ -873,6 +873,10 @@ cri:
     # 已安装 Docker 时，更新 daemon 配置（/etc/docker/daemon.json）与 systemd 服务的策略。
     # 空（默认）：跳过更新；"merge"：与现有配置合并；"override"：覆盖。
     daemon_policy: ""
+    # docker systemd 服务的文件描述符上限（LimitNOFILE），采用 systemd 的 软上限:硬上限 形式。
+    # 默认 1024:1048576 保持软上限较低、硬上限足以让工作负载自行抬高。
+    # 容器不会继承该值——容器继承的是 cri.containerd.limit_nofile。
+    limit_nofile: "1024:1048576"
     # Docker daemon 配置
     daemon:
       # Docker 数据根目录
@@ -891,11 +895,22 @@ cri:
       exec-opts:
         - "native.cgroupdriver={{ .cri.cgroup_driver | default \"systemd\" }}"
 
+  # cri-dockerd 配置
+  cridockerd:
+    # cri-dockerd systemd 服务的文件描述符上限（LimitNOFILE），采用 systemd 的 软上限:硬上限 形式。
+    # 容器不会继承该值——容器继承的是 cri.containerd.limit_nofile。
+    limit_nofile: "1024:1048576"
+
   # containerd 配置
   containerd:
     # 已安装 containerd 时，更新配置文件（/etc/containerd/config.toml）与 systemd 服务的策略。
     # 空（默认）：跳过更新；"merge"：与现有配置合并（节点侧已有键优先）；"override"：覆盖。
     config_policy: ""
+    # containerd systemd 服务的文件描述符上限（LimitNOFILE），采用 systemd 的 软上限:硬上限 形式。
+    # 默认 1024:1048576 保持软上限较低，使容器内关闭继承描述符的子进程不必遍历巨大的描述符表，
+    # 同时较高的硬上限允许工作负载自行抬高上限。containerd 是所有容器（包括 docker 集群）的父进程，
+    # 因此该值会被全部容器继承。
+    limit_nofile: "1024:1048576"
     # 下载静态链接的 containerd 二进制包，而非默认的动态链接版本。
     # 适用于 glibc 版本低于最新 containerd 发行版要求的旧发行版（如 Rocky Linux 8）。
     # 仅当目标 containerd_version 确实发布了 "containerd-static-*" 产物时才应开启此项。
@@ -969,6 +984,9 @@ cri:
 | `cri.containerd.config_policy` | 已安装 containerd 时，更新配置文件（/etc/containerd/config.toml）与 systemd 服务的策略：空（默认）跳过更新；`merge` 与现有配置合并（节点侧已有键优先）；`override` 覆盖。该策略不影响二进制安装与证书同步。 |
 | `cri.containerd.static_binary` | 是否下载静态链接的 containerd 二进制包（`containerd-static-*`），而非默认的动态链接版本。适用于 glibc 版本低于最新 containerd 发行版要求的旧发行版。要求目标 containerd 版本确实发布了静态构建的产物：v1.7.0 是首个提供该产物的版本，更早的版本无法以此方式安装。离线包在该版本同时发布两种产物时会同时包含动态与静态包，因此 `kk artifact export` 不依赖该配置项；若离线包未包含静态链接的包，安装会在拷贝阶段失败并报出找不到的归档路径。 |
 | `cri.docker.daemon_policy` | 与 `cri.containerd.config_policy` 相同，但作用于 Docker daemon（/etc/docker/daemon.json）及其 systemd 服务。 |
+| `cri.docker.limit_nofile` | `docker.service` 的 `LimitNOFILE`，采用 systemd 的 `软上限:硬上限` 形式，默认 `1024:1048576`。容器不会继承该值——容器继承的是 `cri.containerd.limit_nofile`。 |
+| `cri.cridockerd.limit_nofile` | `cri-dockerd.service` 的 `LimitNOFILE`，采用 systemd 的 `软上限:硬上限` 形式，默认 `1024:1048576`。容器不会继承该值。 |
+| `cri.containerd.limit_nofile` | `containerd.service` 的 `LimitNOFILE`，采用 systemd 的 `软上限:硬上限` 形式，默认 `1024:1048576`。containerd 是所有容器（包括 docker 集群）的父进程，因此该值会被全部容器继承：默认值把软上限保持在 1024，避免容器内关闭继承描述符的子进程遍历巨大的描述符表，硬上限 1048576 则允许工作负载自行抬高上限。该 unit 文件是否重新渲染由 `cri.containerd.config_policy`（docker 集群下为 `cri.docker.daemon_policy`）决定。 |
 | `cri.containerd.config.root` | containerd 数据持久化根目录。 |
 | `cri.containerd.config.version` | containerd 配置文件版本。 |
 | `cri.containerd.config.state` | containerd 运行状态目录。 |
