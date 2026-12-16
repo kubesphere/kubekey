@@ -174,3 +174,80 @@ func TestMergeResultVariable(t *testing.T) {
 		})
 	}
 }
+
+func TestMergeHostsRuntimeVariable(t *testing.T) {
+	testcases := []struct {
+		name     string
+		variable *variable
+		hostname string
+		hosts    []string
+		data     map[string]any
+		except   value
+	}{
+		{
+			name: "targets keep their own runtime vars",
+			variable: &variable{
+				source: source.NewMemorySource(),
+				value: &value{
+					Hosts: map[string]host{
+						"n1": {
+							RuntimeVars: map[string]any{
+								"ip": "10.0.0.1",
+							},
+						},
+						"n2": {
+							RuntimeVars: map[string]any{
+								"ip": "10.0.0.2",
+							},
+						},
+						"n3": {
+							RuntimeVars: map[string]any{
+								"ip": "10.0.0.3",
+							},
+						},
+					},
+				},
+			},
+			hostname: "n1",
+			hosts:    []string{"n2", "n3"},
+			data: map[string]any{
+				"role": "worker",
+			},
+			except: value{
+				Hosts: map[string]host{
+					"n1": {
+						RuntimeVars: map[string]any{
+							"ip": "10.0.0.1",
+						},
+					},
+					"n2": {
+						RuntimeVars: map[string]any{
+							"ip":   "10.0.0.2",
+							"role": "worker",
+						},
+					},
+					"n3": {
+						RuntimeVars: map[string]any{
+							"ip":   "10.0.0.3",
+							"role": "worker",
+						},
+					},
+				},
+			},
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			node, err := converter.ConvertMap2Node(tc.data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := tc.variable.Merge(MergeHostsRuntimeVariable(node, tc.hostname, tc.hosts...)); err != nil {
+				t.Fatal(err)
+			}
+
+			assert.Equal(t, tc.except, *tc.variable.value)
+		})
+	}
+}
