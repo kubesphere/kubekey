@@ -111,6 +111,8 @@ KK_CONTROLLER_IMG ?= $(REGISTRY)/$(KK_CONTROLLER_IMG_NAME)
 # executor
 KK_EXECUTOR_IMG_NAME ?= kk-executor
 KK_EXECUTOR_IMG ?= $(REGISTRY)/$(KK_EXECUTOR_IMG_NAME)
+EXECUTOR_IMAGE_PULLPOLICY ?= IfNotPresent
+EXECUTOR_VERBOSE ?=
 
 # It is set by Prow GIT_TAG, a git-based tag of the form vYYYYMMDD-hash, e.g., v20210120-v0.3.10-308-gc61521971
 
@@ -139,7 +141,7 @@ help: ## Display this help.
 ##@ generate:
 
 .PHONY: generate
-generate: generate-go-deepcopy generate-manifests-kubekey generate-manifests-capkk generate-modules generate-goimports ## Run all generate-manifests-*, generate-go-deepcopy-* targets
+generate: generate-go-deepcopy generate-manifests-capkk generate-modules generate-goimports ## Run all generate-manifests-*, generate-go-deepcopy-* targets
 
 .PHONY: generate-go-deepcopy
 generate-go-deepcopy: $(CONTROLLER_GEN) ## Generate deepcopy object
@@ -148,31 +150,64 @@ generate-go-deepcopy: $(CONTROLLER_GEN) ## Generate deepcopy object
 		object:headerFile=./hack/boilerplate.go.txt \
 		paths=./api/...
 
-.PHONY: generate-manifests-kubekey
-generate-manifests-kubekey: $(CONTROLLER_GEN) clean-crds-kubekey ## Generate kubekey manifests e.g. CRD, RBAC etc.
-	@$(CONTROLLER_GEN) \
-		paths=./api/core/... \
-		crd output:crd:dir=./config/kubekey/crds/
-	@$(CONTROLLER_GEN) \
-		paths=./pkg/controllers/core/... \
-		rbac:roleName=kubekey output:rbac:dir=./config/kubekey/templates/
-
 .PHONY: generate-manifests-capkk
-generate-manifests-capkk: $(CONTROLLER_GEN) $(KUSTOMIZE) clean-crds-capkk ## Generate capkk manifests e.g. CRD, RBAC etc.
-	@$(CONTROLLER_GEN) \
-		paths=./api/capkk/... \
-		crd \
-		output:crd:dir=./config/capkk/crds/
-	@$(CONTROLLER_GEN) \
-		paths=./pkg/controllers/... \
-		rbac:roleName=capkk output:rbac:dir=./config/capkk/rbac \
-		webhook output:webhook:dir=./config/capkk/webhook
-	@cp ./config/kubekey/crds/* ./config/capkk/crds/
-	@cd config/capkk && $(KUSTOMIZE) edit set image capkk-controller-manager-image=$(CAPKK_CONTROLLER_IMG):$(TAG) kk-controller-manager-image=$(KK_CONTROLLER_IMG):$(TAG)
-	@$(KUSTOMIZE) build config/capkk | \
-		yq eval '.metadata |= select(.name == "default-capkk") *+ {"annotations": {"cert-manager.io/inject-ca-from": "capkk-system/capkk-serving-cert"}}' | \
-		yq eval '.spec.template.spec.containers[] |= (select(.name == "controller-manager") | .env[] |= (select(.name == "EXECUTOR_IMAGE") | .value = "$(KK_EXECUTOR_IMG):$(TAG)"))' \
-		> config/capkk/release/infrastructure-components.yaml
+CAPKK_EXECUTOR_ENV := select(.kind == "Deployment" and (.metadata.name == "capkk-controller-manager" or .metadata.name == "kk-controller-manager")) | .spec.template.spec.containers[] | select(.name == "controller-manager") | .env[]
+CAPKK_WEBHOOKS := select((.kind == "MutatingWebhookConfiguration" and .metadata.name == "default-capkk") or (.kind == "ValidatingWebhookConfiguration" and .metadata.name == "validate-capkk"))
+# Keep the checked-in upstream Inventory and Playbook CRDs when refreshing the infrastructure schemas.
+generate-manifests-capkk: $(CONTROLLER_GEN) $(KUSTOMIZE) ## Generate CAPKK CRDs, webhooks, controller RBAC and clusterctl components.
+	@set -euo pipefail; \
+		if [[ -z '$(strip $(KK_EXECUTOR_IMG))' || -z '$(strip $(TAG))' ]]; then \
+			echo 'KK_EXECUTOR_IMG and TAG are required' >&2; exit 1; \
+		fi; \
+		tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+		cp -R config/capkk "$$tmp/capkk"; \
+		$(CONTROLLER_GEN) paths=./api/capkk/... crd output:crd:dir="$$tmp/capkk/crds"; \
+		$(CONTROLLER_GEN) 'paths=./pkg/controllers/core/...;./pkg/controllers/infrastructure/...' \
+			webhook output:webhook:dir="$$tmp/capkk/webhook"; \
+		$(CONTROLLER_GEN) paths=./pkg/controllers/infrastructure/... \
+			rbac:roleName=capkk-controller-manager output:rbac:dir="$$tmp"; \
+		mv "$$tmp/role.yaml" "$$tmp/capkk/rbac/capkk-controller-manager-role.yaml"; \
+		$(CONTROLLER_GEN) paths=./pkg/controllers/core/... \
+			rbac:roleName=kk-controller-manager output:rbac:dir="$$tmp"; \
+		yq eval 'del(.rules[] | select(.apiGroups[0] == "coordination.k8s.io" and .resources[0] == "leases"))' \
+			"$$tmp/role.yaml" > "$$tmp/capkk/rbac/kk-controller-manager-role.yaml"; \
+		(cd "$$tmp/capkk" && $(KUSTOMIZE) edit set image \
+			'capkk-controller-manager-image=$(CAPKK_CONTROLLER_IMG):$(TAG)' \
+			'kk-controller-manager-image=$(KK_CONTROLLER_IMG):$(TAG)'); \
+		export RELEASE_EXECUTOR_IMAGE='$(KK_EXECUTOR_IMG):$(TAG)' \
+			RELEASE_EXECUTOR_PULL_POLICY='$(EXECUTOR_IMAGE_PULLPOLICY)' RELEASE_EXECUTOR_VERBOSE='$(EXECUTOR_VERBOSE)'; \
+		render='($(CAPKK_EXECUTOR_ENV) | select(.name == "EXECUTOR_IMAGE") | .value) = strenv(RELEASE_EXECUTOR_IMAGE)'; \
+		render="$$render | "'($(CAPKK_EXECUTOR_ENV) | select(.name == "EXECUTOR_IMAGE_PULLPOLICY") | .value) = strenv(RELEASE_EXECUTOR_PULL_POLICY)'; \
+		render="$$render | "'($(CAPKK_EXECUTOR_ENV) | select(.name == "EXECUTOR_VERBOSE") | .value) = strenv(RELEASE_EXECUTOR_VERBOSE)'; \
+		$(KUSTOMIZE) build "$$tmp/capkk" | yq eval "$$render" \
+			> "$$tmp/infrastructure-components.yaml"; \
+		for setting in EXECUTOR_IMAGE EXECUTOR_IMAGE_PULLPOLICY EXECUTOR_VERBOSE; do \
+			case "$$setting" in \
+				EXECUTOR_IMAGE) expected="$$RELEASE_EXECUTOR_IMAGE" ;; \
+				EXECUTOR_IMAGE_PULLPOLICY) expected="$$RELEASE_EXECUTOR_PULL_POLICY" ;; \
+				EXECUTOR_VERBOSE) expected="$$RELEASE_EXECUTOR_VERBOSE" ;; \
+			esac; \
+			managers=$$(SETTING="$$setting" EXPECTED="$$expected" yq eval-all -r \
+				'[.metadata.name as $$manager | $(CAPKK_EXECUTOR_ENV) | select(.name == strenv(SETTING) and .value == strenv(EXPECTED)) | $$manager] | sort | join("\n")' \
+				"$$tmp/infrastructure-components.yaml"); \
+			if [[ "$$managers" != $$'capkk-controller-manager\nkk-controller-manager' ]]; then \
+				echo "$$setting was not rendered for both controller managers" >&2; exit 1; \
+			fi; \
+		done; \
+		webhooks=$$(yq eval-all -r \
+			'[$(CAPKK_WEBHOOKS) | select(.metadata.annotations."cert-manager.io/inject-ca-from" == "capkk-system/capkk-serving-cert") | .metadata.name] | sort | join("\n")' \
+			"$$tmp/infrastructure-components.yaml"); \
+		if [[ "$$webhooks" != $$'default-capkk\nvalidate-capkk' ]]; then \
+			echo 'CA injection was not rendered for both CAPKK webhook configurations' >&2; exit 1; \
+		fi; \
+		if [[ -d config/capkk/crds ]]; then mv config/capkk/crds "$$tmp/previous-crds"; fi; \
+		if ! mv "$$tmp/capkk/crds" config/capkk/crds; then \
+			if [[ -d "$$tmp/previous-crds" ]]; then mv "$$tmp/previous-crds" config/capkk/crds; fi; \
+			exit 1; \
+		fi; \
+		mv "$$tmp/capkk/webhook/manifests.yaml" config/capkk/webhook/manifests.yaml; \
+		mv "$$tmp/capkk/rbac/capkk-controller-manager-role.yaml" "$$tmp/capkk/rbac/kk-controller-manager-role.yaml" config/capkk/rbac/; \
+		mv "$$tmp/infrastructure-components.yaml" config/capkk/release/infrastructure-components.yaml
 
 .PHONY: generate-modules
 generate-modules: ## Run go work sync to ensure workspace modules are up to date
@@ -198,10 +233,14 @@ lint: $(GOLANGCI_LINT) ## Lint the codebase
 verify-dockerfiles:
 	@./hack/ci-lint-dockerfiles.sh $(HADOLINT_VER) $(HADOLINT_FAILURE_THRESHOLD)
 
-ALL_VERIFY_CHECKS ?= modules gen goimports releaser
+ALL_VERIFY_CHECKS ?= modules gen goimports releaser capkk-release
 
 .PHONY: verify
 verify: $(addprefix verify-,$(ALL_VERIFY_CHECKS))  ## Run all verify-* targets
+
+.PHONY: verify-capkk-release
+verify-capkk-release: ## Check CAPKK chart and clusterctl release inputs.
+	@./hack/verify-capkk-release.sh
 
 .PHONY: verify-modules
 verify-modules:  ## Verify go modules are up to date
@@ -281,8 +320,8 @@ docker-push-capkk-controller-manager: ## Build the docker image for capkk-contro
 ##@ deployment
 
 .PHONY: helm-package
-helm-package: ## Helm-package.
-	@helm package config/helm -d $(OUTPUT_DIR)
+helm-package: ## Package the CAPKK Helm chart.
+	@helm package config/capkk/chart -d $(OUTPUT_DIR)
 
 ## --------------------------------------
 ## Testing
@@ -305,19 +344,15 @@ test-verbose: ## Run unit and integration tests with verbose flag
 ##@ clean:
 
 .PHONY: clean
-clean: clean-output clean-generated-deepcopy clean-crds-kubekey clean-crds-capkk ## Remove all generated files
+clean: clean-output clean-generated-deepcopy clean-crds-capkk ## Remove all generated files
 
 .PHONY: clean-output
 clean-output: ## Remove all generated binaries
 	@rm -rf $(OUTPUT_DIR)
 
-.PHONY: clean-crds-kubekey
-clean-crds-kubekey: ## Remove the generated crds for kubekey
-	@rm -rf ./config/kubekey/crds
-
 .PHONY: clean-crds-capkk
-clean-crds-capkk: ## Remove the generated crds for capkk
-	@rm -rf ./config/capkk/crds
+clean-crds-capkk: ## Remove the generated infrastructure CRDs.
+	@rm -f ./config/capkk/crds/infrastructure.cluster.x-k8s.io_*.yaml
 
 #.PHONY: clean-release-git
 #clean-release-git: ## Restores the git files usually modified during a release
