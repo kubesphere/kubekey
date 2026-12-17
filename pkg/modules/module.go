@@ -21,6 +21,7 @@ import (
 
 	"github.com/kubesphere/kubekey/v4/pkg/modules/add_hostvars"
 	"github.com/kubesphere/kubekey/v4/pkg/modules/assert"
+	"github.com/kubesphere/kubekey/v4/pkg/modules/cabpk"
 	"github.com/kubesphere/kubekey/v4/pkg/modules/command"
 	"github.com/kubesphere/kubekey/v4/pkg/modules/copy"
 	"github.com/kubesphere/kubekey/v4/pkg/modules/debug"
@@ -55,6 +56,7 @@ func init() {
 	// Register all built-in modules
 	utilruntime.Must(internal.RegisterModule(add_hostvars.ModuleAddHostvars, "add_hostvars"))
 	utilruntime.Must(internal.RegisterModule(assert.ModuleAssert, "assert"))
+	utilruntime.Must(internal.RegisterModule(cabpk.ModuleCABPK, "cabpk"))
 	utilruntime.Must(internal.RegisterModule(command.ModuleCommand, "command", "shell"))
 	utilruntime.Must(internal.RegisterModule(copy.ModuleCopy, "copy"))
 	utilruntime.Must(internal.RegisterModule(debug.ModuleDebug, "debug"))
