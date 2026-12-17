@@ -17,28 +17,27 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// Package capkk_test. CAPKK's kube-vip address precheck accepts IPv6 VIPs and
-// must reject a VIP that matches either address family assigned to a node.
+// Package capkk_test. CAPKK's kube-vip address precheck (assembled from the
+// shared precheck/kubernetes role) accepts IPv6 VIPs and must reject a VIP
+// that matches either address family assigned to a node.
 package capkk_test
 
 import (
-	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gopkg.in/yaml.v3"
 
 	"github.com/kubesphere/kubekey/v4/pkg/converter/tmpl"
 )
 
-const capkkKubeVIPConflictPrecheckFile = "../../../builtin/capkk/roles/precheck/env_check/tasks/kubernetes.yaml"
-
 func TestCAPKKKubeVIPConflictChecksIPv6(t *testing.T) {
-	tasks := loadCAPKKKubeVIPConflictPrecheckTasks(t, capkkKubeVIPConflictPrecheckFile)
-	task := findTask(t, tasks, "Check kubevip if valid")
+	dir := assembleCAPKKProject(t)
+	tasks := loadCAPKKTasks(t, filepath.Join(dir, "roles/precheck/kubernetes/tasks/main.yaml"))
+	task := findTask(t, tasks, "Kubernetes | Validate kube-vip address")
 
 	assertArgs, ok := task["assert"].(map[string]any)
 	require.True(t, ok, "assert arguments are a map")
@@ -114,16 +113,4 @@ func TestCAPKKKubeVIPConflictChecksIPv6(t *testing.T) {
 			assert.Equal(t, tc.wantAvailable, available)
 		})
 	}
-}
-
-func loadCAPKKKubeVIPConflictPrecheckTasks(t *testing.T, path string) []map[string]any {
-	t.Helper()
-
-	raw, err := os.ReadFile(path)
-	require.NoError(t, err, "read %s", path)
-
-	var tasks []map[string]any
-	require.NoError(t, yaml.Unmarshal(raw, &tasks), "unmarshal %s", path)
-
-	return tasks
 }

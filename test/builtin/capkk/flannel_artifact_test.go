@@ -17,12 +17,13 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// Package capkk_test. CAPKK's Flannel artifact URL must use the same
-// flannel_version variable that the download task checks.
+// Package capkk_test. CAPKK's Flannel artifact URL (assembled from shared core
+// defaults) must render cleanly with the selected Flannel version.
 package capkk_test
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -33,23 +34,28 @@ import (
 	"github.com/kubesphere/kubekey/v4/pkg/converter/tmpl"
 )
 
-const capkkArtifactDefaultsFile = "../../../builtin/capkk/roles/init/init-artifacts/defaults/main.yaml"
-
 func TestCAPKKFlannelArtifactURL(t *testing.T) {
-	raw, err := os.ReadFile(capkkArtifactDefaultsFile)
-	require.NoError(t, err, "read %s", capkkArtifactDefaultsFile)
+	dir := assembleCAPKKProject(t)
+	downloadDefaultsPath := filepath.Join(dir, "roles/defaults/defaults/main/10-download.yaml")
+	raw, err := os.ReadFile(downloadDefaultsPath)
+	require.NoError(t, err, "read %s", downloadDefaultsPath)
 
 	var defaults map[string]any
-	require.NoError(t, yaml.Unmarshal(raw, &defaults), "parse artifact defaults")
+	require.NoError(t, yaml.Unmarshal(raw, &defaults), "parse download defaults")
 
-	artifact, ok := defaults["artifact"].(map[string]any)
-	require.True(t, ok, "artifact defaults are a map")
-	artifactURLs, ok := artifact["artifact_url"].(map[string]any)
-	require.True(t, ok, "artifact.artifact_url is a map")
-	flannelURL, ok := artifactURLs["flannel"].(string)
-	require.True(t, ok, "artifact.artifact_url.flannel is a string")
+	download, ok := defaults["download"].(map[string]any)
+	require.True(t, ok, "download defaults are a map")
+	artifactURLs, ok := download["artifact_url"].(map[string]any)
+	require.True(t, ok, "download.artifact_url is a map")
+	flannelTemplate, ok := artifactURLs["flannel"].(string)
+	require.True(t, ok, "download.artifact_url.flannel is a string")
 
-	rendered, err := tmpl.Parse(map[string]any{"flannel_version": "v0.28.9"}, flannelURL)
+	// First pass resolves .zone (producing the inner {{ .version }} template),
+	// matching how core defaults load; second pass renders the concrete version.
+	defaults["zone"] = ""
+	urlTemplate, err := tmpl.Parse(defaults, flannelTemplate)
+	require.NoError(t, err, "resolve Flannel artifact URL template")
+	rendered, err := tmpl.Parse(map[string]any{"version": "v0.28.9"}, string(urlTemplate))
 	require.NoError(t, err, "render Flannel artifact URL")
 
 	assert.Equal(t,

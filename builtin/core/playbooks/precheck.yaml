@@ -10,6 +10,6 @@
     - all
   gather_facts: true
   roles:
-    - role: defaults
+    - role: defaults/cli
       tags: ["always"]
     - precheck

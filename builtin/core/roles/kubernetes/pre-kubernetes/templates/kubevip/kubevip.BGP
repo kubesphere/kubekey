@@ -1,3 +1,4 @@
+{{- $vip := .kubernetes.control_plane_endpoint.kube_vip -}}
 ---
 apiVersion: v1
 kind: Pod
@@ -44,7 +45,7 @@ spec:
     - name: lb_fwdmethod
       value: local
     - name: address
-      value: {{ .kubernetes.control_plane_endpoint.kube_vip.address }}
+      value: {{ $vip.address | quote }}
     - name: prometheus_server
       value: :2112
     image: {{ .kubernetes.control_plane_endpoint.kube_vip.image.registry }}/{{ .kubernetes.control_plane_endpoint.kube_vip.image.repository }}:{{ .kubernetes.control_plane_endpoint.kube_vip.image.tag }}
@@ -59,6 +60,7 @@ spec:
     volumeMounts:
     - mountPath: /etc/kubernetes/admin.conf
       name: kubeconfig
+      readOnly: true
   hostAliases:
   - hostnames:
     - kubernetes
@@ -66,6 +68,7 @@ spec:
   hostNetwork: true
   volumes:
   - hostPath:
-      path: /etc/kubernetes/admin.conf
+      path: /etc/kubernetes/{{ .kube_vip_use_super_admin | default false | toBool | ternary "super-admin.conf" "admin.conf" }}
+      type: FileOrCreate
     name: kubeconfig
 status: {}

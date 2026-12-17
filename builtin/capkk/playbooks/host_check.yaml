@@ -1,8 +1,21 @@
 ---
-- name: Check Connect
-  hosts: 
-    - |
-      {{ .check_group | default "ungrouped" }}
+- name: Check host reachability and identity
+  hosts:
+    - '{{ .node_name | default .check_group | default "ungrouped" }}'
+  gather_facts: false
   tasks:
-    - name: Check Connect for Hosts
-      command: echo success
+    - name: Gather current host identity over SSH
+      setup:
+        force: true
+      register: host_check
+      ignore_errors: true
+
+    - name: Report host identity and check status
+      result: >-
+        {{- $host := dict "status" "offline" -}}
+        {{- $os := .os | default dict -}}
+        {{- if and (eq .host_check.stdout "success") $os.architecture $os.hostname -}}
+          {{- $host = dict "status" "success" "hostname" $os.hostname "architecture" $os.architecture
+              "os" (index ($os.release | default dict) "ID" | default "" | unquote) -}}
+        {{- end -}}
+        {{- dict "hosts" (dict .inventory_hostname $host) | toJson -}}

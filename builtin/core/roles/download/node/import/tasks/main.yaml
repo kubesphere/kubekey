@@ -1,0 +1,18 @@
+---
+- name: Node artifacts | Stage the verified image archive on the bound host
+  copy:
+    src: '{{ .binary_dir }}/{{ .node_image_archive }}'
+    dest: '{{ .tmp_dir }}/{{ .node_image_digest }}.tar'
+    mode: 0600
+
+- name: Node artifacts | Verify the staged digest and import images into the selected runtime
+  command: |
+    set -eu
+    archive='{{ .tmp_dir | replace "'" "'\"'\"'" }}/{{ .node_image_digest }}.tar'
+    printf '%s  %s\n' '{{ .node_image_digest }}' "$archive" | sha256sum -c -
+    {{- if eq .cri.container_manager "docker" }}
+    docker load --input "$archive"
+    {{- else }}
+    ctr --namespace k8s.io images import --platform linux/{{ .binary_type }} "$archive"
+    {{- end }}
+    rm -f "$archive"

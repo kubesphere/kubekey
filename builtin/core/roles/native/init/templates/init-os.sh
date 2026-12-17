@@ -132,6 +132,7 @@ fi
 sysctl -p /etc/sysctl.d/zz-kubekey.conf
 
 
+{{- if not (.native.node_only | default false) }}
 # ------------------------ 7. Local Host DNS Configuration ---------------------
 
 for dnsFile in {{ .native.localDNS | join " " }}; do
@@ -192,6 +193,7 @@ for dnsFile in {{ .native.localDNS | join " " }}; do
 EOF
 
 done
+{{- end }}
 
 sync
 echo 3 > /proc/sys/vm/drop_caches

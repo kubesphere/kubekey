@@ -1,0 +1,2 @@
+- include_tasks: ../../tasks/install_binaries.yaml
+- include_tasks: ../../tasks/install_cni_plugins.yaml

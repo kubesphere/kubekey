@@ -1,0 +1,9 @@
+- name: Kubevip | Validate the virtual IP and mode
+  assert:
+    that:
+      - .kubernetes.control_plane_endpoint.kube_vip.address | isIP
+      - list "ARP" "BGP" | has .kubernetes.control_plane_endpoint.kube_vip.mode
+    fail_msg: "InvalidConfiguration: kube-vip requires an IP literal and ARP or BGP mode."
+
+- include_tasks: ../../../tasks/high-availability/kube_vip_interface.yaml
+  when: .kube_vip_interface | default "" | empty

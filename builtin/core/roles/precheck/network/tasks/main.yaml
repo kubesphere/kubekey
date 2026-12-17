@@ -90,7 +90,7 @@
 # sides must agree: a family known to one side alone leaves the pods of that node
 # without a routable address of that family.
 - name: Network | Ensure node addresses match the address families of the cluster pod CIDR
-  when: .groups.k8s_cluster | default list | has .inventory_hostname
+  when: or (.capkk_node_bootstrap | default false) (.groups.k8s_cluster | default list | has .inventory_hostname)
   block:
     - name: Network | Require both IPv4 and IPv6 node addresses on a dual-stack cluster
       when:
@@ -138,7 +138,7 @@
 # Note: IPv6-only scenarios are not checked here.
 - name: Network | Ensure sufficient address space for all pods
   run_once: true
-  when: .groups.k8s_cluster | default list | has .inventory_hostname
+  when: or (.capkk_node_bootstrap | default false) (.groups.k8s_cluster | default list | has .inventory_hostname)
   block:
     - name: Network | Ensure enough IPv4 addresses are available for pods
       when: .cni.pod_cidr | splitList "," | first | ipFamily | eq "IPv4"
