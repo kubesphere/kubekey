@@ -118,6 +118,8 @@ const ( // === From CAPKK base on GetCAPKKProject() ===
 	CAPKKPlaybookAddNode = "playbooks/add_node.yaml"
 	// CAPKKPlaybookDeleteNode is the playbook for delete node.
 	CAPKKPlaybookDeleteNode = "playbooks/delete_node.yaml"
+	// CAPKKPlaybookClusterComponents is the playbook for cluster-wide component operations.
+	CAPKKPlaybookClusterComponents = "playbooks/cluster_components.yaml"
 )
 
 const (
