@@ -1,0 +1,19 @@
+{{- if .Values.rbac.create }}
+{{- range $name, $manager := include "capkk.managers" . | fromYaml }}
+---
+{{ required (printf "missing ClusterRole for %s" $name) ($.Files.Get (printf "files/rbac/%s-role.yaml" $name)) | trimPrefix "---\n" }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $name }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ default $name $manager.serviceAccount.name | quote }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}

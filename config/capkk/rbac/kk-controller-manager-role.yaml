@@ -2,14 +2,13 @@
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: kubekey
+  name: kk-controller-manager
 rules:
 - apiGroups:
   - ""
   resources:
   - events
   - pods
-  - serviceaccounts
   verbs:
   - create
   - delete
@@ -19,34 +18,22 @@ rules:
   - update
   - watch
 - apiGroups:
-  - coordination.k8s.io
+  - events.k8s.io
   resources:
-  - leases
+  - events
   verbs:
   - create
-  - delete
-  - get
-  - list
   - patch
-  - update
-  - watch
 - apiGroups:
   - kubekey.kubesphere.io
   resources:
-  - '*'
-  verbs:
-  - create
-  - delete
-  - get
-  - list
-  - patch
-  - update
-  - watch
-- apiGroups:
-  - rbac.authorization.k8s.io
-  resources:
-  - clusterrolebindings
-  - clusterroles
+  - inventories
+  - inventories/status
+  - playbooks
+  - playbooks/finalizers
+  - playbooks/status
+  - tasks
+  - tasks/status
   verbs:
   - create
   - delete
