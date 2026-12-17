@@ -1,0 +1,6 @@
+# Both defaults/cli and defaults/vars-only resolve this path from their role's vars directory.
+- name: Defaults | Load version-specific settings for Kubernetes
+  tags: ["always"]
+  when: .kubernetes.kube_version | empty | not
+  include_vars: >-
+    ../../vars/{{ slice (.kubernetes.kube_version | splitList ".") 0 2 | join "." }}.yaml

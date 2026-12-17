@@ -17,151 +17,191 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// Package capkk_test. CAPKK installs the kube-vip static Pod before the Cluster
-// API cloud-config runs "kubeadm init". On Kubernetes 1.29+ the admin.conf
-// identity cannot pass RBAC during bootstrap, while super-admin.conf can. The
-// role must switch the manifest to super-admin.conf only for the initial
-// control-plane node, then switch back to admin.conf after runcmd. Joined
-// control-plane nodes only have admin.conf, so their kubeadm join command must
-// not trigger the switch. These tests read the actual bundled task file and
-// evaluate its when expressions with the same template evaluator as KubeKey.
 package capkk_test
 
 import (
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	kkcorev1 "github.com/kubesphere/kubekey/api/core/v1"
+	kkcorev1alpha1 "github.com/kubesphere/kubekey/api/core/v1alpha1"
+	kkprojectv1 "github.com/kubesphere/kubekey/api/project/v1"
 	"github.com/stretchr/testify/require"
+	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/yaml"
 
-	kkprojectv1 "github.com/kubesphere/kubekey/api/project/v1"
-
 	"github.com/kubesphere/kubekey/v4/pkg/converter/tmpl"
-)
-
-const (
-	cloudConfigTasksFile = "../../../builtin/capkk/roles/install/cloud-config/tasks/main.yaml"
-	switchToSuperAdmin   = "Kube-vip | Use super-admin kubeconfig during kubeadm init"
-	restoreAdmin         = "Kube-vip | Restore admin kubeconfig after kubeadm init"
+	"github.com/kubesphere/kubekey/v4/pkg/project"
 )
 
 func TestKubeVIPBootstrapKubeconfigSwitch(t *testing.T) {
-	tasks := loadCloudConfigTasks(t)
-	switchWhen := taskWhen(t, tasks, switchToSuperAdmin)
-	restoreWhen := taskWhen(t, tasks, restoreAdmin)
+	dir := t.TempDir()
+	out, err := exec.CommandContext(t.Context(), "../../../hack/assemble-capkk-project.sh", dir).CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	p, err := project.New(t.Context(), kkcorev1.Playbook{Spec: kkcorev1.PlaybookSpec{
+		Project: kkcorev1.PlaybookProject{Addr: dir}, Playbook: "playbooks/add_node.yaml",
+	}}, false)
+	require.NoError(t, err)
+	book, err := p.MarshalPlaybook()
+	require.NoError(t, err)
 
-	testcases := []struct {
-		name, endpointType, kubeVersion string
-		roles, runcmd                   []any
-		want                            bool
-	}{
-		{"kube-vip control-plane init on Kubernetes 1.34", "kube_vip", "v1.34.3", []any{"control-plane", "master", "worker"}, []any{"kubeadm init --config /run/kubeadm/kubeadm.yaml --v=5 && touch /run/cluster-api/bootstrap-success.complete"}, true},
-		{"kube-vip master init at the minimum supported version", "kube_vip", "v1.29.0", []any{"master"}, []any{"kubeadm init --config /run/kubeadm/kubeadm.yaml"}, true},
-		{"kube-vip control-plane join keeps admin.conf", "kube_vip", "v1.34.3", []any{"control-plane", "master"}, []any{"kubeadm join 192.0.2.100:6443 --token abcdef.0123456789abcdef --control-plane --certificate-key key"}, false},
-		{"kube-vip worker join keeps admin.conf", "kube_vip", "v1.34.3", []any{"worker"}, []any{"kubeadm join 192.0.2.100:6443 --token abcdef.0123456789abcdef"}, false},
-		{"Kubernetes before 1.29 has no super-admin.conf", "kube_vip", "v1.28.15", []any{"control-plane", "master"}, []any{"kubeadm init --config /run/kubeadm/kubeadm.yaml"}, false},
-		{"non kube-vip endpoint", "dns", "v1.34.3", []any{"control-plane", "master"}, []any{"kubeadm init --config /run/kubeadm/kubeadm.yaml"}, false},
+	var detect kkprojectv1.Block
+	var controlPlane string
+	precheck, detection, apply := -1, -1, -1
+	var vipRoles []kkprojectv1.Role
+	var vipPlays []int
+	for i, play := range book.Play {
+		for _, task := range play.PreTasks {
+			if facts, ok := task.UnknownField["set_fact"].(map[string]any); ok {
+				if expr, ok := facts["capkk_control_plane"].(string); ok {
+					controlPlane = expr
+				}
+			}
+			if args, ok := task.UnknownField["cabpk"].(map[string]any); ok && args["phase"] == "precheck" {
+				precheck = i
+			}
+			if task.Name == "Detect kubeadm init for kube-vip bootstrap" {
+				detect, detection = task, i
+				require.Equal(t, i, precheck, "detect the mode after validating the CABPK input")
+			}
+		}
+		for _, role := range play.Roles {
+			if role.Role == "kubernetes/pre-kubernetes/kube-vip" {
+				vipRoles = append(vipRoles, role)
+				vipPlays = append(vipPlays, i)
+			}
+		}
+		for _, task := range play.Tasks {
+			if args, ok := task.UnknownField["cabpk"].(map[string]any); ok && args["phase"] == "apply" {
+				apply = i
+			}
+		}
 	}
+	require.NotEmpty(t, controlPlane)
+	require.NotEmpty(t, detect.Register)
+	require.Equal(t, "localhost", detect.DelegateTo)
+	require.Len(t, vipRoles, 2)
+	require.Less(t, detection, vipPlays[0])
+	require.Equal(t, apply, vipPlays[0], "render the first manifest before the apply task")
+	require.Greater(t, vipPlays[1], apply, "restore the manifest after the apply task")
 
-	for _, tc := range testcases {
+	const (
+		admin      = "/etc/kubernetes/admin.conf"
+		superAdmin = "/etc/kubernetes/super-admin.conf"
+		init       = "kubeadm init --config /run/kubeadm/kubeadm.yaml"
+		join       = "kubeadm join --config /run/kubeadm/kubeadm-join-config.yaml"
+	)
+	for _, tc := range []struct {
+		name, endpoint, version string
+		roles                   []string
+		commands                string
+		install, useSuperAdmin  bool
+	}{
+		{"control-plane init on Kubernetes 1.34", "kube_vip", "v1.34.3", []string{"control-plane", "master", "worker"}, "  - '" + init + " --v=5 && touch /run/cluster-api/bootstrap-success.complete'\n", true, true},
+		{"master init on Kubernetes 1.29", "kube-vip", "v1.29.0", []string{"master"}, "- " + init + "\n", true, true},
+		{"control-plane join on Kubernetes 1.34", "kube_vip", "v1.34.3", []string{"control-plane", "master"}, "  - " + join + " && touch /run/cluster-api/bootstrap-success.complete\n", true, false},
+		{"worker join on Kubernetes 1.34", "kube_vip", "v1.34.3", []string{"worker"}, "  - " + join + "\n", false, false},
+		{"control-plane init on Kubernetes 1.28", "kube_vip", "v1.28.15", []string{"control-plane", "master"}, "  - " + init + "\n", true, false},
+		{"control-plane init with a DNS endpoint", "dns", "v1.34.3", []string{"control-plane", "master"}, "  - " + init + "\n", false, false},
+		{"init text in a pre-command on a joining control plane", "kube_vip", "v1.34.3", []string{"control-plane"}, "  - echo " + init + "\n  - " + join + "\n", true, false},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
-			vars := bootstrapVars(tc.endpointType, tc.kubeVersion, tc.roles, tc.runcmd)
-			assert.Equal(t, tc.want, allConditionsActive(t, switchWhen, vars), "switch to super-admin.conf")
-			assert.Equal(t, tc.want, allConditionsActive(t, restoreWhen, vars), "restore admin.conf")
+			cloud := filepath.Join(t.TempDir(), "cloud's mount")
+			require.NoError(t, os.MkdirAll(filepath.Join(cloud, "cloud-config"), 0o700))
+			payload := "#cloud-config\nwrite_files:\n- path: /test\n  content: |\n    - " + init + "\nruncmd:\n" + tc.commands
+			require.NoError(t, os.WriteFile(filepath.Join(cloud, "cloud-config", "value"), []byte(payload), 0o600))
+			for _, mode := range []string{"ARP", "BGP"} {
+				t.Run(mode, func(t *testing.T) {
+					vars := map[string]any{
+						"cloud_config_dir":   cloud,
+						"kube_vip_interface": "eth0",
+						"kubernetes": map[string]any{
+							"roles":        tc.roles,
+							"kube_version": tc.version,
+							"control_plane_endpoint": map[string]any{"type": tc.endpoint, "kube_vip": map[string]any{
+								"mode": mode, "address": "192.0.2.100",
+								"image": map[string]any{"registry": "docker.io", "repository": "plndr/kube-vip", "tag": "v0.7.2"},
+							}},
+						},
+					}
+					isControlPlane, err := tmpl.ParseBool(vars, controlPlane)
+					require.NoError(t, err)
+					vars["capkk_control_plane"] = isControlPlane
+					active, err := tmpl.ParseBool(vars, detect.When.Data...)
+					require.NoError(t, err)
+					if active {
+						script, err := tmpl.ParseFunc(vars, detect.UnknownField["command"].(string), tmpl.StringFunc)
+						require.NoError(t, err)
+						out, err := exec.CommandContext(t.Context(), "/bin/sh", "-c", script).CombinedOutput()
+						require.NoError(t, err, "%s", out)
+						vars[detect.Register] = map[string]any{"stdout": strings.TrimRight(string(out), "\n")}
+					}
+
+					install, err := tmpl.ParseBool(vars, vipRoles[0].When.Data...)
+					require.NoError(t, err)
+					require.Equal(t, tc.install, install)
+					if install {
+						want := admin
+						if tc.useSuperAdmin {
+							want = superAdmin
+						}
+						require.Equal(t, want, renderKubeVIPKubeconfig(t, p, vipRoles[0], vars))
+					}
+
+					restore, err := tmpl.ParseBool(vars, vipRoles[1].When.Data...)
+					require.NoError(t, err)
+					require.Equal(t, tc.useSuperAdmin, restore)
+					if restore {
+						require.Equal(t, admin, renderKubeVIPKubeconfig(t, p, vipRoles[1], vars))
+					}
+				})
+			}
 		})
 	}
 }
 
-func bootstrapVars(endpointType, kubeVersion string, roles, runcmd []any) map[string]any {
-	return map[string]any{
-		"kubernetes": map[string]any{
-			"control_plane_endpoint": map[string]any{"type": endpointType},
-			"roles":                  roles,
-		},
-		"kube_version": kubeVersion,
-		"cloud_config": map[string]any{"runcmd": runcmd},
-	}
-}
-
-func TestKubeVIPBootstrapSwitchCommands(t *testing.T) {
-	tasks := loadCloudConfigTasks(t)
-	assert.Contains(t, taskCommand(t, tasks, switchToSuperAdmin),
-		"s#path: /etc/kubernetes/admin.conf#path: /etc/kubernetes/super-admin.conf#")
-	assert.Contains(t, taskCommand(t, tasks, restoreAdmin),
-		"s#path: /etc/kubernetes/super-admin.conf#path: /etc/kubernetes/admin.conf#")
-}
-
-func loadCloudConfigTasks(t *testing.T) []map[string]any {
+func renderKubeVIPKubeconfig(t *testing.T, p project.Project, role kkprojectv1.Role, vars map[string]any) string {
 	t.Helper()
-
-	raw, err := os.ReadFile(cloudConfigTasksFile)
-	require.NoError(t, err, "read %s", cloudConfigTasksFile)
-
-	var tasks []map[string]any
-	require.NoError(t, yaml.Unmarshal(raw, &tasks), "unmarshal %s", cloudConfigTasksFile)
-
-	return tasks
-}
-
-func taskWhen(t *testing.T, tasks []map[string]any, name string) []string {
-	t.Helper()
-	when := conditionList(findTask(t, tasks, name)["when"])
-	require.NotEmpty(t, when, "task %q has no when conditions", name)
-
-	return when
-}
-
-func taskCommand(t *testing.T, tasks []map[string]any, name string) string {
-	t.Helper()
-	command, _ := findTask(t, tasks, name)["command"].(string)
-	require.NotEmpty(t, command, "task %q has no command", name)
-
-	return strings.TrimSpace(command)
-}
-
-func findTask(t *testing.T, tasks []map[string]any, name string) map[string]any {
-	t.Helper()
-	for _, task := range tasks {
-		if task["name"] == name {
-			return task
-		}
-	}
-	require.FailNow(t, "task not found", "name %q", name)
-
-	return nil
-}
-
-func conditionList(value any) []string {
-	switch typed := value.(type) {
-	case string:
-		return []string{typed}
-	case []any:
-		conditions := make([]string, 0, len(typed))
-		for _, item := range typed {
-			if condition, ok := item.(string); ok {
-				conditions = append(conditions, condition)
+	mergeVars := func(roleVars kkprojectv1.Vars) {
+		for _, node := range roleVars.Nodes {
+			var values map[string]any
+			require.NoError(t, node.Decode(&values))
+			for key, value := range values {
+				if expr, ok := value.(string); ok {
+					rendered, err := tmpl.ParseFunc(vars, expr, tmpl.StringFunc)
+					require.NoError(t, err)
+					value = rendered
+				}
+				vars[key] = value
 			}
 		}
-		return conditions
-	default:
-		return nil
 	}
-}
-
-func allConditionsActive(t *testing.T, conditions []string, vars map[string]any) bool {
-	t.Helper()
-	for _, condition := range conditions {
-		if !kkprojectv1.IsTmplSyntax(condition) {
-			condition = kkprojectv1.ParseTmplSyntax(condition)
-		}
-		active, err := tmpl.ParseBool(vars, condition)
-		require.NoError(t, err, "evaluating %q", condition)
-		if !active {
-			return false
+	mergeVars(role.Vars)
+	for _, include := range role.Block {
+		mergeVars(include.Vars)
+		for _, task := range include.Block {
+			args, ok := task.UnknownField["template"].(map[string]any)
+			if !ok {
+				continue
+			}
+			require.Equal(t, "/etc/kubernetes/manifests/kube-vip.yaml", args["dest"])
+			src, err := tmpl.ParseFunc(vars, args["src"].(string), tmpl.StringFunc)
+			require.NoError(t, err)
+			anns := task.UnknownField["annotations"].(map[string]string)
+			raw, err := p.ReadFile(filepath.Join(anns[kkcorev1alpha1.TaskAnnotationRelativePath], "templates", src))
+			require.NoError(t, err)
+			rendered, err := tmpl.Parse(vars, string(raw))
+			require.NoError(t, err)
+			var pod corev1.Pod
+			require.NoError(t, yaml.Unmarshal(rendered, &pod))
+			require.Len(t, pod.Spec.Volumes, 1)
+			require.NotNil(t, pod.Spec.Volumes[0].HostPath)
+			return pod.Spec.Volumes[0].HostPath.Path
 		}
 	}
-
-	return true
+	t.Fatal("missing kube-vip manifest template task")
+	return ""
 }

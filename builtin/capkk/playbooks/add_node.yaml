@@ -1,76 +1,210 @@
 ---
-- hosts:
-    - "{{ .node_name }}"
-  gather_facts: true
-  vars:
-    architectures:
-      amd64:
-        - amd64
-        - x86_64
-      arm64:
-        - arm64
-        - aarch64
-  tasks:
-    - name: Get os arch for each node
+- name: Load shared bootstrap defaults
+  hosts: ['{{ .node_name }}']
+  gather_facts: false
+  vars_files:
+    - vars/main.yaml
+  roles:
+    - defaults/vars-only
+
+- name: Verify the bound host and bootstrap input
+  hosts: ['{{ .node_name }}']
+  gather_facts: false
+  pre_tasks:
+    - name: Require the managed bootstrap identity and endpoint
+      assert:
+        that:
+          - .inventory_hostname | eq .node_name
+          - not (.capkk_bootstrap_complete | default false)
+          - .binding_id | default "" | empty | not
+          - .operation_id | default "" | empty | not
+          - eq .provider_id (printf "kk://%s/%s" .kubernetes.cluster_name .node_name)
+          - or (empty .kubernetes.kubelet.provider_id) (eq .kubernetes.kubelet.provider_id .provider_id)
+          - .cluster_require.require_container_manager | has .cri.container_manager
+          - .kubernetes.control_plane_endpoint.host | default "" | regexMatch "^[a-zA-Z0-9.:-]+$"
+          - ge (int .kubernetes.control_plane_endpoint.port) 1
+          - le (int .kubernetes.control_plane_endpoint.port) 65535
+        fail_msg: "InvalidConfiguration: bootstrap requires the bound host, provider ID, cluster endpoint, runtime and managed operation identity."
+
+    - name: Set node role inputs for the shared checks and installers
+      set_fact:
+        binary_dir: '{{ .capkk_binary_dir }}'
+        capkk_node_bootstrap: true
+        capkk_use_offline: '{{ or .capkk_offline (not .download.fetch) (not (empty .download.artifact_file)) }}'
+        capkk_control_plane: >-
+          {{- $roles := .kubernetes.roles | default list -}}
+          {{- if empty $roles -}}
+            {{ has .inventory_hostname (.groups.kube_control_plane | default list) }}
+          {{- else -}}
+            {{ or (has "control-plane" $roles) (has "master" $roles) }}
+          {{- end -}}
+        capkk_api_server: >-
+          {{- $endpoint := .kubernetes.control_plane_endpoint -}}
+          {{- $host := $endpoint.host -}}
+          {{- if contains ":" $host -}}{{- $host = printf "[%s]" $host -}}{{- end -}}
+          {{- printf "https://%s:%v" $host $endpoint.port -}}
+        kubernetes:
+          kubelet:
+            provider_id: '{{ .provider_id }}'
+
+    - name: Check for an existing kubelet identity before bootstrap
+      command: &check_kubelet_identity |
+        set -eu
+        provider='{{ .provider_id | replace "'" "'\"'\"'" }}'
+        endpoint='{{ .capkk_api_server }}'
+        completed={{ .capkk_bootstrap_complete | default false }}
+        marker=/run/cluster-api/bootstrap-success.complete
+        dropin=/etc/systemd/system/kubelet.service.d/10-kubeadm.conf
+        kubeconfig=/etc/kubernetes/kubelet.conf
+
+        conflict() {
+          printf 'IdentityConflict: %s\n' "$1" >&2
+          exit 1
+        }
+
+        load=$(systemctl show -p LoadState --value kubelet.service)
+        active=$(systemctl show -p ActiveState --value kubelet.service)
+        if [ "$completed" = false ] && [ "$load" = not-found ] && [ "$active" = inactive ]; then
+          # A missing unit does not make a previously bootstrapped node safe to take over.
+          if [ ! -e "$marker" ] && [ ! -e "$dropin" ] && [ ! -e "$kubeconfig" ] &&
+             [ ! -e /etc/kubernetes/bootstrap-kubelet.conf ] && [ ! -e /var/lib/kubelet/kubeadm-flags.env ] &&
+             ! pgrep -x kubelet >/dev/null; then
+            printf '%s\n' "$load"
+            exit 0
+          fi
+        fi
+
+        test "$load" = loaded && test "$active" = active ||
+          conflict "kubelet service or bootstrap state cannot be verified"
+        grep -Fq -- "--provider-id=$provider" "$dropin" ||
+          conflict "kubelet drop-in has a different or missing provider ID"
+        pid=$(systemctl show -p MainPID --value kubelet.service)
+        args=$(tr '\000' '\n' < "/proc/$pid/cmdline") ||
+          conflict "active kubelet arguments cannot be read"
+        printf '%s\n' "$args" | awk -v provider="$provider" '
+          /^--provider-id($|=)/ { count++; if ($0 != "--provider-id=" provider) conflict = 1 }
+          END { exit (conflict || count != 1) }
+        ' || conflict "active kubelet does not have exactly one matching provider ID"
+
+        server=$(kubectl --kubeconfig="$kubeconfig" config view --minify -o 'jsonpath={.clusters[0].cluster.server}' 2>/dev/null) ||
+          conflict "kubelet cluster endpoint cannot be read"
+        if [ "$server" != "$endpoint" ]; then
+          # kubeadm can use the local API server on a joining control plane.
+          # Check the cluster endpoint using the kubelet kubeconfig's TLS trust.
+          if [ "$completed" = true ] && [ '{{ .capkk_control_plane }}' = true ]; then
+            kubectl --kubeconfig="$kubeconfig" --server="$endpoint" --request-timeout=10s get --raw=/version >/dev/null 2>&1 ||
+              conflict "kubelet kubeconfig cannot authenticate the expected cluster endpoint"
+          else
+            conflict "kubelet belongs to a different cluster endpoint"
+          fi
+        fi
+        grep -qx success "$marker" || conflict "CABPK bootstrap completion marker is missing"
+        if [ "$completed" != true ]; then
+          echo 'OperationUnconfirmed: the host is already bootstrapped for this binding' >&2
+          exit 1
+        fi
+      register: kubernetes_install_LoadState
+
+    - name: Verify and pin the CABPK bootstrap input
+      cabpk:
+        phase: precheck
+        cloud_config_path: '{{ .cloud_config_dir }}/cloud-config/value'
+        binding_id: '{{ .binding_id }}'
+        operation_id: '{{ .operation_id }}'
+
+    - name: Detect kubeadm init for kube-vip bootstrap
+      when:
+        - .capkk_control_plane
+        - .kubernetes.control_plane_endpoint.type | replace "kube_vip" "kube-vip" | eq "kube-vip"
+        - .kubernetes.kube_version | semverCompare ">=1.29.0"
+      delegate_to: localhost
+      # CABPK generates a block list of shell commands under runcmd. Record only the bootstrap mode.
+      command: |
+        awk '
+          /^runcmd:[[:space:]]*$/ { commands = 1; next }
+          /^[^[:space:]#-]/ { commands = 0 }
+          commands && /^[[:space:]]*-[[:space:]]+/ {
+            sub(/^[[:space:]]*-[[:space:]]+["\047]?/, "")
+            if ($1 ~ /(^|\/)kubeadm$/ && $2 == "init" && $3 ~ /^--config(=|$)/) init = 1
+            if ($1 ~ /(^|\/)kubeadm$/ && $2 == "join") join = 1
+          }
+          END { print (init && !join ? "init" : "") }
+        ' '{{ .cloud_config_dir | replace "'" "'\"'\"'" }}/cloud-config/value'
+      register: capkk_kubeadm_bootstrap
+
+    - name: Gather facts for the bound node
+      setup:
+        force: true
+
+    - name: Select the bound node architecture
       set_fact:
         binary_type: >-
-          {{- if .architectures.amd64 | has .os.architecture -}}
+          {{- if .transform_architectures.amd64 | has .os.architecture -}}
           amd64
-          {{- else if .architectures.arm64 | has .os.architecture -}}
+          {{- else if .transform_architectures.arm64 | has .os.architecture -}}
           arm64
           {{- end -}}
 
-- hosts:
-    - "{{ .node_name }}"
-  gather_facts: true
-  vars_files:
-    - vars/main.yaml
   roles:
-    - precheck/env_check
+    - precheck/os
+    - precheck/network
+    - precheck/cri
+    - precheck/kubernetes
+    - role: kubernetes/pre-kubernetes/kube-vip/precheck
+      when: and .capkk_control_plane (.kubernetes.control_plane_endpoint.type | replace "kube_vip" "kube-vip" | eq "kube-vip")
+    - download/node/plan
+    - role: download/node/verify
+      when: .capkk_use_offline
 
-- name: init cluster
-  hosts:
-    - localhost
-  vars_files:
-    - vars/main.yaml
+- name: Prepare the bound host and apply CABPK
+  hosts: ['{{ .node_name }}']
+  gather_facts: false
+  vars:
+    native:
+      node_only: true
+  roles:
+    - role: download/node
+      when: not .capkk_use_offline
+    - native/init
+    - native/network
+    - role: native/repository
+      when: not .capkk_use_offline
+    - role: native/ntp
+      when: and (not .capkk_use_offline) .native.ntp.enabled
+    - cri
+    - role: download/node/import
+      when: .capkk_use_offline
+    - kubernetes/pre-kubernetes/binaries
+    - kubernetes/pre-kubernetes/kubelet
+    - role: kubernetes/pre-kubernetes/kube-vip
+      when: and .capkk_control_plane (.kubernetes.control_plane_endpoint.type | replace "kube_vip" "kube-vip" | eq "kube-vip")
+      vars:
+        kube_vip_use_super_admin: '{{ dig "capkk_kubeadm_bootstrap" "stdout" "" . | eq "init" }}'
   tasks:
-    # https://cluster-api.sigs.k8s.io/tasks/bootstrap/kubeadm-bootstrap/index.html?highlight=ntp#additional-features
-    - name: init cloud-config
-      when: .kubernetes_installed | default false | eq false
-      block:
-        - name: get cloud-config value
-          command: |
-            cat {{ .cloud_config_dir }}/cloud-config/value
-          register: cloud_config_out
-          register_type: yaml
-        - name: add cloud_config to all hosts
-          add_hostvars:
-            hosts: all
-            vars:
-              cloud_config: >-
-                {{ .cloud_config_out.stdout | toJson }}
-  roles:
-    - role: init/init-artifacts
-      when: .kubernetes_installed | default false | eq false
+    - name: Apply the pinned CABPK files and commands
+      cabpk:
+        phase: apply
+        cloud_config_path: '{{ .cloud_config_dir }}/cloud-config/value'
+        binding_id: '{{ .binding_id }}'
+        operation_id: '{{ .operation_id }}'
 
-- hosts:
-    - "{{ .node_name }}"
-  roles:
-    - role: init/init-os
-      when: .kubernetes_installed | default false | eq false
+    - name: Record CABPK apply completion for post-checks
+      set_fact:
+        capkk_bootstrap_complete: true
 
-- name: install cluster
-  hosts:
-    - "{{ .node_name }}"
-  gather_facts: true
+- name: Restore the kube-vip kubeconfig and verify bootstrap
+  hosts: ['{{ .node_name }}']
+  gather_facts: false
   roles:
-    - role: install/cri
-      when: .kubernetes_installed | default false | eq false
-    - role: install/kubernetes
-      when: .kubernetes_installed | default false | eq false
-    - role: install/cloud-config
-      when: .kubernetes_installed | default false | eq false
-    - role: install/cni
-      when: .kubernetes_installed | default false | eq false
-    - role: install/storageclass
-      when: .kubernetes_installed | default false | eq false
+    - role: kubernetes/pre-kubernetes/kube-vip
+      when: dig "capkk_kubeadm_bootstrap" "stdout" "" . | eq "init"
+      vars:
+        kube_vip_use_super_admin: false
+  tasks:
+    - name: Verify the active kubelet, cluster identity and CABPK completion marker
+      command: *check_kubelet_identity
+
+    - name: Report verified bootstrap of the bound node
+      result: >-
+        {{ dict "bindingID" .binding_id "operationID" .operation_id
+            "targetHost" .inventory_hostname "providerID" .provider_id "verified" true | toJson }}

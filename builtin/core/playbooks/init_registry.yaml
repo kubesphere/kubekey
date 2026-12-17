@@ -9,7 +9,7 @@
     - all
   gather_facts: true
   roles:
-    - defaults
+    - defaults/cli
     - precheck/image-registry
 
 

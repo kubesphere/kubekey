@@ -1,5 +1,32 @@
 ---
+- name: Kubernetes | Completely reset the node using kubeadm
+  ignore_errors: true
+  command: |
+    # After Kubernetes v1.27.0, the remove-etcd-member phase will automatically clean up /var/lib/etcd
+    kubeadm reset -f {{ if .etcd.deployment_type | eq "external" }}--skip-phases remove-etcd-member{{ end }}
+
+- include_tasks: kubelet.yaml
+
+- name: Kubernetes | Remove k8s-certs-renew timer, service, and renewal script
+  ignore_errors: true
+  when: and (.kubernetes.certs.renew) (.groups.kube_control_plane | default list | has .inventory_hostname)
+  command: |
+    systemctl stop k8s-certs-renew.timer
+    systemctl disable k8s-certs-renew.timer
+    rm /etc/systemd/system/k8s-certs-renew.timer
+    rm -rf /etc/systemd/system/k8s-certs-renew.service*
+    rm /usr/local/bin/kube-scripts/renew_script.sh
+    systemctl daemon-reload
+    systemctl reset-failed k8s-certs-renew.service
+
 - include_tasks: kubernetes.yaml
+
+- name: Kubernetes | Remove local CLI kubeconfig files
+  command: |
+    rm -rf /root/.kube/config
+    if [ "$SUDO_USER" != "root" ]; then
+      rm -rf /home/$SUDO_USER/.kube/config
+    fi
 
 - include_tasks: network.yaml
 

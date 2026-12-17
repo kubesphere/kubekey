@@ -10,7 +10,7 @@
     - all
   gather_facts: true
   roles:
-    - defaults
+    - defaults/cli
 
 - hosts:
    - image_registry

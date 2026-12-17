@@ -1,0 +1,45 @@
+---
+- name: Kubevip | Discover on-link network interface for the VIP
+  command: |
+    set -eu
+    vip='{{ .kubernetes.control_plane_endpoint.kube_vip.address | replace "'" "'\"'\"'" }}'
+    case "$vip" in
+      *:*) family=inet6; ip_family=-6 ;;
+      *) family=inet; ip_family=-4 ;;
+    esac
+
+    # Ask the kernel to match the VIP against on-link prefixes. Enumerating the
+    # addresses in an IPv6 subnet (typically a /64) is infeasible.
+    addresses=$(ip -o addr show)
+    routes=$(ip "$ip_family" -o route show table main match "$vip")
+    printf '%s\n__ROUTES__\n%s\n' "$addresses" "$routes" | awk -v family="$family" '
+      /^__ROUTES__$/ { routes = 1; next }
+      !routes {
+        if ((/inet / || /inet6 /) && $3 == family &&
+            $2 !~ /^(lo$|docker|br-|veth)/ && tolower($4) !~ /^fe80:/) {
+          split($2, name, "@")
+          interfaces[name[1]] = 1
+        }
+        next
+      }
+      $1 != "default" && !/ via | linkdown / {
+        prefix = split($1, network, "/") == 2 ? network[2] + 0 : 128
+        for (i = 2; i < NF; i++) {
+          if ($i == "dev" && $(i+1) in interfaces && (selected == "" || prefix > best)) {
+            selected = $(i+1)
+            best = prefix
+          }
+        }
+      }
+      END { if (selected != "") print selected }
+    '
+  register: kube_vip_discovery
+
+- name: Kubevip | Ensure matching network interface exists
+  assert:
+    that: .kube_vip_discovery.stdout | trim | empty | not
+    fail_msg: "Kubevip: Unable to find a network interface matching the kube-vip address."
+
+- name: Kubevip | Record the on-link interface
+  set_fact:
+    kube_vip_interface: "{{ .kube_vip_discovery.stdout | trim }}"

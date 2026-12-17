@@ -1,0 +1,23 @@
+---
+- name: Kubernetes | Reset node-local kubeadm state
+  command: |
+    set -e
+    # Keep reset local even on control-plane hosts with an old admin kubeconfig.
+    rm -f /etc/kubernetes/admin.conf
+    if command -v kubeadm >/dev/null 2>&1; then
+      kubeadm reset -f --skip-phases remove-etcd-member{{ with .cri.cri_socket }} --cri-socket '{{ . | replace "'" "'\"'\"'" }}'{{ end }}
+    fi
+
+- include_tasks: ../../tasks/kubelet.yaml
+
+- name: Kubernetes | Verify kubelet volumes are unmounted
+  tags: [capkk_read_only]
+  command: |
+    awk '$5 ~ /^\/var\/lib\/kubelet(\/|$)/ { print "Kubelet mount remains: " $5 > "/dev/stderr"; mounted = 1 }
+         END { exit mounted }' /proc/self/mountinfo
+
+- include_tasks: ../../tasks/kubernetes.yaml
+
+- include_tasks: ../../tasks/network_interfaces.yaml
+
+- include_tasks: ../../tasks/network_managed.yaml

@@ -1,0 +1,36 @@
+---
+- name: Network | Remove and verify managed links and namespaces
+  command: |
+    set -ef
+    managed_links() {
+      links=$(ip -o link show) || return
+      printf '%s\n' "$links" | awk -F ': ' '
+        { split($2, parts, "@"); name = parts[1] }
+        name ~ /^(kube-ipvs0|nodelocaldns|cni0)$/ { print name }
+        {{- if eq .cni.type "flannel" }}
+        name ~ /^flannel(-v6)?\./ || name ~ /^flannel-wg(-v6)?$/ { print name }
+        {{- else if eq .cni.type "cilium" }}
+        name ~ /^cilium_/ { print name }
+        {{- else if eq .cni.type "calico" }}
+        name ~ /^(tunl0|vxlan(-v6)?\.calico|cali[[:xdigit:]]+)$/ { print name }
+        {{- end }}
+      '
+    }
+    managed_namespaces() {
+      namespaces=$(ip netns show) || return
+      printf '%s\n' "$namespaces" | awk '$1 ~ /^cni-/ { print $1 }'
+    }
+    links=$(managed_links)
+    for link in $links; do
+      ip link del dev "$link" || continue
+    done
+    namespaces=$(managed_namespaces)
+    for namespace in $namespaces; do
+      ip netns del "$namespace" || continue
+    done
+    links=$(managed_links)
+    namespaces=$(managed_namespaces)
+    if [ -n "$links$namespaces" ]; then
+      printf 'Managed network residues remain (links: %s, namespaces: %s)\n' "$links" "$namespaces" >&2
+      exit 1
+    fi

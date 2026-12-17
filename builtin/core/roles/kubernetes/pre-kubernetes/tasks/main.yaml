@@ -1,4 +1,11 @@
+- include_tasks: install_helm.yaml
 - include_tasks: install_binaries.yaml
+- include_tasks: install_kubelet.yaml
+  vars:
+    pre_kubernetes_kubeadm_extra_args: true
+    pre_kubernetes_template_prefix: ""
+    pre_kubernetes_file_prefix: ""
+- include_tasks: install_cni_plugins.yaml
 
 - include_tasks: high-availability/main.yaml
 

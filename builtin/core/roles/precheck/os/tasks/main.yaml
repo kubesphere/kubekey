@@ -29,13 +29,13 @@
 - name: OS | Fail if master node memory is insufficient
   assert:
     that: .process.memInfo.MemTotal | trimSuffix " kB" | atoi | le .cluster_require.minimal_master_memory_mb
-  when: .groups.kube_control_plane | default list | has .inventory_hostname
+  when: or (.capkk_control_plane | default false) (.groups.kube_control_plane | default list | has .inventory_hostname)
 
 - name: OS | Fail if worker node memory is insufficient
   assert:
     that: .process.memInfo.MemTotal | trimSuffix " kB" | atoi | le .cluster_require.minimal_node_memory_mb
   when:
-    - .groups.kube_worker | default list | has .inventory_hostname
+    - or (and (.capkk_node_bootstrap | default false) (not .capkk_control_plane)) (.groups.kube_worker | default list | has .inventory_hostname)
 
 - name: OS | Fail if kernel version is too old
   assert:
@@ -48,7 +48,7 @@
 # early instead of leaving the cluster with a broken node.
 - name: OS | Fail if cgroup v2 is unavailable for Kubernetes v1.35 or later
   when:
-    - .groups.k8s_cluster | default list | has .inventory_hostname
+    - or (.capkk_node_bootstrap | default false) (.groups.k8s_cluster | default list | has .inventory_hostname)
     - .kubernetes.kube_version | semverCompare ">=1.35.0"
   block:
     - name: OS | Detect the active cgroup hierarchy
@@ -76,7 +76,7 @@
 # (pni on Linux), SSSE3 (ssse3), SSE4.1 (sse4_1) and SSE4.2 (sse4_2).
 - name: OS | Fail if Calico needs x86-64-v2 but this CPU does not provide it
   when:
-    - .groups.k8s_cluster | default list | has .inventory_hostname
+    - or (.capkk_node_bootstrap | default false) (.groups.k8s_cluster | default list | has .inventory_hostname)
     - .cni.type | default "" | eq "calico"
     - or (.os.architecture | default "" | eq "amd64") (.os.architecture | default "" | eq "x86_64")
     - .cni.calico_version | default "" | empty | not

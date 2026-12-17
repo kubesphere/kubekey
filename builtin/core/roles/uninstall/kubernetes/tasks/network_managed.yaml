@@ -1,0 +1,38 @@
+---
+- name: Network | Remove managed CNI configuration and state
+  command: |
+    set -e
+    rm -rf /etc/cni/net.d/ /opt/cni/bin/ /var/lib/cni/
+    {{- if eq .cni.type "calico" }}
+    # Stale node-local Calico state can affect BGP when a node is reused.
+    rm -rf /var/lib/calico/ /var/run/calico/
+    if path=$(command -v calicoctl 2>/dev/null); then
+      rm -f "$path"
+    fi
+    {{- else if eq .cni.type "cilium" }}
+    rm -rf /var/lib/cilium/ /var/run/cilium/
+    {{- else if eq .cni.type "flannel" }}
+    rm -rf /run/flannel/
+    {{- end }}
+
+- name: Network | Remove and verify kube-vip address and neighbor entries
+  when: .kubernetes.control_plane_endpoint.type | replace "kube_vip" "kube-vip" | eq "kube-vip"
+  command: |
+    set -e
+    vip='{{ .kubernetes.control_plane_endpoint.kube_vip.address | replace "'" "'\"'\"'" }}'
+    neighbors=$(ip neigh show to "$vip")
+    addresses=$(ip -o addr show to "$vip")
+    printf '%s\n' "$neighbors" | awk '$2 == "dev" { print $1, $3 }' |
+      while read -r address device; do
+        ip neigh del "$address" dev "$device"
+      done
+    printf '%s\n' "$addresses" | awk '$3 == "inet" || $3 == "inet6" { print $4, $2 }' |
+      while read -r address device; do
+        ip addr del "$address" dev "${device%%@*}"
+      done
+    neighbors=$(ip neigh show to "$vip")
+    addresses=$(ip -o addr show to "$vip")
+    if [ -n "$neighbors$addresses" ]; then
+      printf 'kube-vip address or neighbor entries remain for %s\n' "$vip" >&2
+      exit 1
+    fi

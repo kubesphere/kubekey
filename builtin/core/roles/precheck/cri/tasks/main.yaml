@@ -34,7 +34,7 @@
 # asset that works and the node has to be upgraded.
 - name: CRI | Fail if containerd v2 is incompatible with this node
   when:
-    - .groups.k8s_cluster | default list | has .inventory_hostname
+    - or (.capkk_node_bootstrap | default false) (.groups.k8s_cluster | default list | has .inventory_hostname)
     - .cri.container_manager | eq "containerd"
   block:
     - name: CRI | Detect the glibc version of this node
@@ -74,7 +74,7 @@
 
 - name: CRI | Check Docker live-restore status before upgrading CRI
   when:
-    - .groups.k8s_cluster | default list | has .inventory_hostname
+    - or (.capkk_node_bootstrap | default false) (.groups.k8s_cluster | default list | has .inventory_hostname)
     - .cri.container_manager | eq "docker"
     - .upgrade.cri
   block:

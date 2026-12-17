@@ -1,0 +1,66 @@
+---
+# The unpacked bundle uses the shared download paths and a SHA256SUMS manifest
+# at binary_dir. Image archives are docker-save tar files built for linux/<arch>.
+- name: Node artifacts | Verify offline bundle checksums and image contents
+  delegate_to: localhost
+  command: |
+    set -eu
+    cd '{{ .binary_dir | replace "'" "'\"'\"'" }}'
+    check_sum() {
+      file=$1
+      [ -s "$file" ] || { printf 'OfflineArtifactInvalid: missing %s\n' "$file" >&2; exit 1; }
+      checksum=$(printf '%s\n' "$sums" | awk -v path="$file" '
+        $2 == path || $2 == "*" path || $2 == "./" path || $2 == "*./" path {
+          digest = $1
+          count++
+        }
+        END {
+          if (count != 1 || length(digest) != 64 || digest ~ /[^[:xdigit:]]/) exit 1
+          print tolower(digest)
+        }') || { printf 'OfflineArtifactInvalid: invalid or missing checksum for %s\n' "$file" >&2; exit 1; }
+      printf '%s  %s\n' "$checksum" "$file" | sha256sum -c - >&2
+      printf '%s\n' "$checksum"
+    }
+
+    test -s SHA256SUMS || { echo 'OfflineArtifactInvalid: SHA256SUMS is missing' >&2; exit 1; }
+    sums=$(cat SHA256SUMS)
+    {{- range .node_downloads }}
+    check_sum '{{ .path }}' >/dev/null
+    {{- end }}
+    {{- $elfMachine := eq .binary_type "amd64" | ternary "3e 00" "b7 00" }}
+    {{- range .node_downloads }}
+    {{- if has .artifact (list "kubelet" "kubeadm" "kubectl" "runc") }}
+    elf=$(od -An -t x1 -N 4 '{{ .path }}' | xargs)
+    machine=$(od -An -t x1 -j 18 -N 2 '{{ .path }}' | xargs)
+    if [ "$elf" != '7f 45 4c 46' ] || [ "$machine" != '{{ $elfMachine }}' ]; then
+      echo 'OfflineArtifactInvalid: wrong binary architecture in {{ .path }}' >&2
+      exit 1
+    fi
+    {{- end }}
+    {{- end }}
+    archive='{{ .node_image_archive }}'
+    image_digest=$(check_sum "$archive")
+    manifest=$(tar -xOf "$archive" manifest.json)
+    # Only match exact tags from RepoTags entries in the docker-save manifest.
+    tags=$(printf '%s' "$manifest" | tr -d '\n\r' | grep -oE '"RepoTags"[[:space:]]*:[[:space:]]*\[[^]]*\]')
+    {{- range .node_images }}
+    printf '%s\n' "$tags" | grep -Fq '"{{ . | replace "'" "'\"'\"'" }}"' ||
+      { echo 'OfflineArtifactInvalid: missing image {{ . | replace "'" "'\"'\"'" }}' >&2; exit 1; }
+    {{- end }}
+
+    configs=$(printf '%s' "$manifest" | grep -oE '"Config"[[:space:]]*:[[:space:]]*"[^"]+"' | awk -F '"' '{print $4}')
+    test -n "$configs"
+    for config in $configs; do
+      image_config=$(tar -xOf "$archive" "$config")
+      if ! printf '%s\n' "$image_config" | grep -Eq '"architecture"[[:space:]]*:[[:space:]]*"{{ .binary_type }}"' ||
+         ! printf '%s\n' "$image_config" | grep -Eq '"os"[[:space:]]*:[[:space:]]*"linux"'; then
+        echo 'OfflineArtifactInvalid: image archive platform does not match linux/{{ .binary_type }}' >&2
+        exit 1
+      fi
+    done
+    printf '%s\n' "$image_digest"
+  register: node_offline_bundle
+
+- name: Node artifacts | Record the verified archive digest
+  set_fact:
+    node_image_digest: '{{ .node_offline_bundle.stdout | splitList "\n" | last | trim }}'
