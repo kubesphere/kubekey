@@ -19,11 +19,12 @@ package v1beta1
 import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	clusterv1beta1 "sigs.k8s.io/cluster-api/api/v1beta1"
 )
 
 const (
-	// MachineFinalizer allows ReconcileKKMachine to clean up KubeKey resources associated with KKMachine before
+	// KKMachineFinalizer allows ReconcileKKMachine to clean up KubeKey resources associated with KKMachine before
 	// removing it from the apiserver.
 	KKMachineFinalizer = "kkmachine.infrastructure.cluster.x-k8s.io"
 
@@ -41,8 +42,34 @@ type KKMachineFailedReason string
 const (
 	// KKMachineFailedReasonAddNodeFailed add node failed.
 	KKMachineFailedReasonAddNodeFailed KKMachineFailedReason = "add node failed"
-	// KKMachineFailedReasonDeleteNodeFailed delete node failed.
+	// KKMachineFailedReasonDeleteNodeFailed is the legacy condition type for a failed node deletion.
 	KKMachineFailedReasonDeleteNodeFailed clusterv1beta1.ConditionType = "delete failed failed"
+)
+
+const (
+	// KKMachinePausedCondition reports whether machine reconciliation is paused.
+	KKMachinePausedCondition clusterv1beta1.ConditionType = "Paused"
+	// KKMachineReadyCondition reports the current health of the machine infrastructure.
+	KKMachineReadyCondition clusterv1beta1.ConditionType = clusterv1beta1.ReadyCondition
+
+	// KKMachinePausedReason indicates that a pause was requested for the machine or its cluster.
+	KKMachinePausedReason = "Paused"
+	// KKMachineWaitingForBootstrapDataReason indicates that bootstrap data is pending.
+	KKMachineWaitingForBootstrapDataReason = "WaitingForBootstrapData"
+	// KKMachineInvalidConfigurationReason indicates that effective machine configuration failed validation.
+	KKMachineInvalidConfigurationReason = "InvalidConfiguration"
+	// KKMachineInvalidBootstrapDataReason indicates that bootstrap data failed validation.
+	KKMachineInvalidBootstrapDataReason = "InvalidBootstrapData"
+	// KKMachineInvalidTargetReason indicates that execution did not resolve to the bound host alone.
+	KKMachineInvalidTargetReason = "InvalidTarget"
+	// KKMachineOperationUnconfirmedReason indicates that the outcome of an operation requires verification.
+	KKMachineOperationUnconfirmedReason = "OperationUnconfirmed"
+	// KKMachineCleanupFailedReason indicates that host cleanup failed.
+	KKMachineCleanupFailedReason = "CleanupFailed"
+	// KKMachineIdentityConflictReason indicates that observed identity conflicts with the recorded binding.
+	KKMachineIdentityConflictReason = "IdentityConflict"
+	// KKMachineHostQuarantinedReason indicates that the host is held out of service pending resolution.
+	KKMachineHostQuarantinedReason = "HostQuarantined"
 )
 
 // KKMachineSpec defines the desired state of KKMachine.
@@ -79,6 +106,56 @@ type KKMachineSpec struct {
 	// Config for machine. contains cluster version, binary version, etc.
 	// + optional
 	Config runtime.RawExtension `json:"config,omitempty"`
+	// Operation records the current operation across status loss and clusterctl move.
+	// +optional
+	Operation *KKMachineOperationRecord `json:"operation,omitempty"`
+	// CleanupInfo records the inputs required to retire the bound host after its parent objects are gone.
+	// +optional
+	CleanupInfo *KKMachineCleanupInfo `json:"cleanupInfo,omitempty"`
+}
+
+// KKMachineOperationAction identifies the change a machine operation performs.
+// +kubebuilder:validation:Enum=provision;cleanup
+type KKMachineOperationAction string
+
+const (
+	// KKMachineOperationActionProvision delivers the bound host as a workload cluster node.
+	KKMachineOperationActionProvision KKMachineOperationAction = "provision"
+	// KKMachineOperationActionCleanup removes the resources CAPKK installed on the bound host.
+	KKMachineOperationActionCleanup KKMachineOperationAction = "cleanup"
+)
+
+// KKMachineOperationRecord persists operation identity and retry progress. Digests and failure details contain only non-sensitive information.
+type KKMachineOperationRecord struct {
+	BindingID      string                   `json:"bindingID"`
+	OperationID    string                   `json:"operationID"`
+	Action         KKMachineOperationAction `json:"action"`
+	InputDigest    string                   `json:"inputDigest"`
+	Attempt        int32                    `json:"attempt"`
+	PlaybookName   string                   `json:"playbookName,omitempty"`
+	PlaybookUID    types.UID                `json:"playbookUID,omitempty"`
+	Phase          string                   `json:"phase,omitempty"`
+	LastVerifiedAt *metav1.Time             `json:"lastVerifiedAt,omitempty"`
+	RetryCount     int32                    `json:"retryCount,omitempty"`
+	NextRetryAt    *metav1.Time             `json:"nextRetryAt,omitempty"`
+	FailureReason  string                   `json:"failureReason,omitempty"`
+	FailureMessage string                   `json:"failureMessage,omitempty"`
+	RetryRequestID string                   `json:"retryRequestID,omitempty"`
+}
+
+// KKMachineCleanupInfo holds non-sensitive cleanup inputs and a same-namespace Secret name.
+type KKMachineCleanupInfo struct {
+	ClusterName              string                   `json:"clusterName"`
+	ClusterUID               types.UID                `json:"clusterUID"`
+	HostName                 string                   `json:"hostName"`
+	ProviderID               string                   `json:"providerID"`
+	ControlPlaneEndpointType ControlPlaneEndpointType `json:"controlPlaneEndpointType,omitempty"`
+	VIPAddress               string                   `json:"vipAddress,omitempty"`
+	CNIType                  string                   `json:"cniType,omitempty"`
+	ContainerManager         string                   `json:"containerManager,omitempty"`
+	KubeVersion              string                   `json:"kubeVersion,omitempty"`
+	Roles                    []string                 `json:"roles,omitempty"`
+	SecretRefName            string                   `json:"secretRefName,omitempty"`
 }
 
 // KKMachineStatus defines the observed state of KKMachine.
@@ -103,6 +180,18 @@ type KKMachineStatus struct {
 	// Conditions defines current service state of the KKMachine.
 	// +optional
 	Conditions clusterv1beta1.Conditions `json:"conditions,omitempty"`
+	// ObservedGeneration is the most recent KKMachine generation observed by the controller.
+	// +optional
+	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
+	// Initialization records one-time infrastructure delivery independently of health.
+	// +optional
+	Initialization *KKMachineInitializationStatus `json:"initialization,omitempty"`
+}
+
+// KKMachineInitializationStatus records whether the infrastructure was delivered.
+type KKMachineInitializationStatus struct {
+	// Provisioned records verified host delivery and publication of its provider ID.
+	Provisioned bool `json:"provisioned"`
 }
 
 // +genclient
@@ -110,7 +199,9 @@ type KKMachineStatus struct {
 // +k8s:openapi-gen=true
 // +kubebuilder:resource:scope=Namespaced,categories=cluster-api,shortName=kkm
 // +kubebuilder:subresource:status
+// +kubebuilder:storageversion
 // +kubebuilder:metadata:labels="cluster.x-k8s.io/v1beta1=v1beta1"
+// +kubebuilder:metadata:labels="cluster.x-k8s.io/v1beta2=v1beta2"
 // +kubebuilder:printcolumn:name="Cluster",type="string",JSONPath=".metadata.labels.cluster\\.x-k8s\\.io/cluster-name",description="Cluster to which this KKMachine belongs"
 // +kubebuilder:printcolumn:name="ProviderID",type="string",JSONPath=".spec.providerID",description="the providerID for the machine"
 // +kubebuilder:printcolumn:name="Ready",type="string",JSONPath=".status.ready",description="Machine ready status"
@@ -132,4 +223,14 @@ type KKMachineList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []KKMachine `json:"items"`
+}
+
+// GetConditions returns the conditions of the KKMachine resource.
+func (k *KKMachine) GetConditions() clusterv1beta1.Conditions {
+	return k.Status.Conditions
+}
+
+// SetConditions updates the conditions of the KKMachine resource.
+func (k *KKMachine) SetConditions(conditions clusterv1beta1.Conditions) {
+	k.Status.Conditions = conditions
 }

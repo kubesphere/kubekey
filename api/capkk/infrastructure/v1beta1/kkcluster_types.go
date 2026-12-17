@@ -19,6 +19,7 @@ package v1beta1
 import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	clusterv1beta1 "sigs.k8s.io/cluster-api/api/v1beta1"
 )
 
@@ -52,6 +53,28 @@ const (
 	KKMachineKKMachineConditionReasonSyncing = "syncing for kkmachine"
 	// KKMachineKKMachineConditionReasonFailed indicates that the associated inventory synchronization process has failed.
 	KKMachineKKMachineConditionReasonFailed = "kkmachine run failed"
+)
+
+const (
+	// KKClusterPausedCondition reports whether cluster reconciliation is paused.
+	KKClusterPausedCondition clusterv1beta1.ConditionType = "Paused"
+	// KKClusterReadyCondition reports the current health of the cluster infrastructure.
+	KKClusterReadyCondition clusterv1beta1.ConditionType = clusterv1beta1.ReadyCondition
+	// KKClusterComponentsReadyCondition reports whether the requested cluster components are ready.
+	KKClusterComponentsReadyCondition clusterv1beta1.ConditionType = "ClusterComponentsReady"
+
+	// KKClusterPausedReason indicates that a pause was requested for the cluster.
+	KKClusterPausedReason = "Paused"
+	// KKClusterWaitingForControlPlaneEndpointReason indicates that the cluster lacks a valid API endpoint.
+	KKClusterWaitingForControlPlaneEndpointReason = "WaitingForControlPlaneEndpoint"
+	// KKClusterInsufficientCapacityReason indicates that there are too few eligible hosts for machine requests.
+	KKClusterInsufficientCapacityReason = "InsufficientCapacity"
+	// KKClusterHostCheckFailedReason indicates that a required host check failed.
+	KKClusterHostCheckFailedReason = "HostCheckFailed"
+	// KKClusterComponentsFailedReason indicates that a component operation failed.
+	KKClusterComponentsFailedReason = "ClusterComponentsFailed"
+	// KKClusterMigrationBlockedReason indicates that prerequisites for a management cluster move are unmet.
+	KKClusterMigrationBlockedReason = "MigrationBlocked"
 )
 
 type KKClusterFailedReason string
@@ -88,6 +111,11 @@ type InventoryHostConnector struct {
 	Type string `json:"type,omitempty"`
 	// Host address. default use host.name.
 	Host string `json:"host,omitempty"`
+	// Port is the SSH port. It defaults to 22 when omitted.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=65535
+	Port int32 `json:"port,omitempty"`
 	// User is the user name of the host. default is root.
 	// +optional
 	User string `json:"user,omitempty"`
@@ -97,7 +125,24 @@ type InventoryHostConnector struct {
 	// PrivateKey is the private key of the host. default is ~/.ssh/id_rsa.
 	// +optional
 	PrivateKey string `json:"privateKey,omitempty"`
+	// SecretRef selects SSH credentials in the KKCluster's namespace.
+	// +optional
+	SecretRef *InventoryHostSecretRef `json:"secretRef,omitempty"`
 }
+
+// InventoryHostSecretRef identifies a same-namespace Secret and its credential keys.
+type InventoryHostSecretRef struct {
+	// Name is the name of the Secret.
+	// +kubebuilder:validation:MinLength=1
+	Name string `json:"name"`
+	// PasswordKey selects the SSH password from the Secret.
+	// +optional
+	PasswordKey string `json:"passwordKey,omitempty"`
+	// PrivateKeyKey selects the SSH private key from the Secret.
+	// +optional
+	PrivateKeyKey string `json:"privateKeyKey,omitempty"`
+}
+
 type InventoryHost struct {
 	// Name of the host.
 	Name string `json:"name,omitempty"`
@@ -123,6 +168,54 @@ type KKClusterSpec struct {
 	// ControlPlaneEndpointType defines the type of control plane endpoint. such as dns, vip.
 	// when use vip, it will deploy kube-vip in each control_plane node. the default value is vip.
 	ControlPlaneEndpointType ControlPlaneEndpointType `json:"controlPlaneEndpointType,omitempty"`
+	// ControlPlaneEndpoint is the endpoint for the workload cluster's Kubernetes API.
+	// +optional
+	ControlPlaneEndpoint clusterv1beta1.APIEndpoint `json:"controlPlaneEndpoint,omitempty,omitzero"`
+	// Components contains overrides for shared cluster components.
+	// +optional
+	Components *KKClusterComponentsSpec `json:"components,omitempty"`
+}
+
+// KKClusterComponentsSpec configures cluster-wide components independently of node bootstrap.
+type KKClusterComponentsSpec struct {
+	// CNI holds overrides for the shared cni configuration.
+	// +optional
+	// +kubebuilder:pruning:PreserveUnknownFields
+	CNI *runtime.RawExtension `json:"cni,omitempty"`
+	// StorageClass holds overrides for the shared storage_class configuration.
+	// +optional
+	// +kubebuilder:pruning:PreserveUnknownFields
+	StorageClass *runtime.RawExtension `json:"storageClass,omitempty"`
+	// NodeLabelPolicy controls CAPKK's management of node roles after registration.
+	// +optional
+	NodeLabelPolicy *KKClusterNodeLabelPolicy `json:"nodeLabelPolicy,omitempty"`
+}
+
+// KKClusterNodeLabelPolicy configures the handling of nodes with both control-plane and worker roles.
+type KKClusterNodeLabelPolicy struct {
+	// RemoveControlPlaneTaintForWorkers allows scheduling on control-plane nodes explicitly assigned the worker role.
+	// +optional
+	RemoveControlPlaneTaintForWorkers bool `json:"removeControlPlaneTaintForWorkers,omitempty"`
+}
+
+// ComponentOperationStatus tracks the desired configuration, the current attempt, and the last verified application.
+type ComponentOperationStatus struct {
+	DesiredVersion     string                 `json:"desiredVersion,omitempty"`
+	DesiredDigest      string                 `json:"desiredDigest,omitempty"`
+	AppliedVersion     string                 `json:"appliedVersion,omitempty"`
+	AppliedDigest      string                 `json:"appliedDigest,omitempty"`
+	OperationID        string                 `json:"operationID,omitempty"`
+	InputDigest        string                 `json:"inputDigest,omitempty"`
+	Attempt            int32                  `json:"attempt,omitempty"`
+	PlaybookName       string                 `json:"playbookName,omitempty"`
+	PlaybookUID        types.UID              `json:"playbookUID,omitempty"`
+	Phase              string                 `json:"phase,omitempty"`
+	LastVerifiedAt     *metav1.Time           `json:"lastVerifiedAt,omitempty"`
+	RetryCount         int32                  `json:"retryCount,omitempty"`
+	NextRetryAt        *metav1.Time           `json:"nextRetryAt,omitempty"`
+	FailureReason      string                 `json:"failureReason,omitempty"`
+	FailureMessage     string                 `json:"failureMessage,omitempty"`
+	PendingRevocations []PendingRevocationRef `json:"pendingRevocations,omitempty"`
 }
 
 // KKClusterStatus defines the observed state of KKCluster.
@@ -138,6 +231,15 @@ type KKClusterStatus struct {
 	// Conditions defines current service state of the KKCluster.
 	// +optional
 	Conditions clusterv1beta1.Conditions `json:"conditions,omitempty"`
+	// Components records operation status by component name.
+	// +optional
+	Components map[string]ComponentOperationStatus `json:"components,omitempty"`
+	// ObservedGeneration is the most recent KKCluster generation observed by the controller.
+	// +optional
+	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
+	// ControlPlaneInitialized records that the endpoint and required host checks were verified.
+	// +optional
+	ControlPlaneInitialized bool `json:"controlPlaneInitialized,omitempty"`
 }
 
 // +genclient
@@ -145,7 +247,9 @@ type KKClusterStatus struct {
 // +k8s:openapi-gen=true
 // +kubebuilder:resource:scope=Namespaced,categories=cluster-api,shortName=kkc
 // +kubebuilder:subresource:status
+// +kubebuilder:storageversion
 // +kubebuilder:metadata:labels="cluster.x-k8s.io/v1beta1=v1beta1"
+// +kubebuilder:metadata:labels="cluster.x-k8s.io/v1beta2=v1beta2"
 // +kubebuilder:printcolumn:name="Cluster",type="string",JSONPath=".metadata.labels.cluster\\.x-k8s\\.io/cluster-name",description="Cluster to which this KKClusters belongs"
 // +kubebuilder:printcolumn:name="Ready",type="string",JSONPath=".status.ready",description="Cluster infrastructure is ready for SSH instances"
 // +kubebuilder:printcolumn:name="ControlPlaneEndpointType",type="string",JSONPath=".spec.controlPlaneEndpointType",description="the ControlPlaneEndpointType to connect workload cluster"
