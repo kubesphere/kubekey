@@ -17,6 +17,7 @@ limitations under the License.
 package converter
 
 import (
+	"maps"
 	"math"
 	"strconv"
 	"strings"
@@ -25,6 +26,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/json"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/klog/v2"
 
 	"github.com/cockroachdb/errors"
@@ -141,7 +143,14 @@ func ConvertKKClusterToInventoryHost(kkcluster *capkkinfrav1beta1.KKCluster) (kk
 				return nil, errors.Wrapf(err, "failed to unmarshal kkcluster.spec.InventoryHost %s to inventoryHost", ih.Name)
 			}
 		}
-		vars[_const.VariableConnector] = ih.Connector
+		if vars == nil {
+			vars = make(map[string]any)
+		}
+		conn, err := convertInventoryConnector(ih, vars[_const.VariableConnector])
+		if err != nil {
+			return nil, errors.Wrapf(err, "convert inventory host %q", ih.Name)
+		}
+		vars[_const.VariableConnector] = conn
 		data, err := json.Marshal(vars)
 		if err != nil {
 			return nil, errors.Wrapf(err, "marshal kkclusters %s to inventory", ih.Name)
@@ -150,6 +159,78 @@ func ConvertKKClusterToInventoryHost(kkcluster *capkkinfrav1beta1.KKCluster) (kk
 	}
 
 	return inventoryHosts, nil
+}
+
+// inventoryConnector uses the connector's canonical field names and preserves
+// the legacy JSON field order for hosts without extra vars.connector options.
+type inventoryConnector struct {
+	Type       string `json:"type,omitempty"`
+	Host       string `json:"host,omitempty"`
+	Port       int32  `json:"port,omitempty"`
+	User       string `json:"user,omitempty"`
+	Password   string `json:"password,omitempty"`
+	PrivateKey string `json:"private_key,omitempty"`
+}
+
+func convertInventoryConnector(ih capkkinfrav1beta1.InventoryHost, existing any) (any, error) {
+	src := ih.Connector
+	conn := inventoryConnector{Type: src.Type, Host: src.Host, Port: src.Port, User: src.User}
+	ref := src.SecretRef
+	if ref == nil {
+		// Preserve legacy authentication until the source migrates to a Secret.
+		conn.Password, conn.PrivateKey = src.Password, src.PrivateKey
+	} else {
+		if len(validation.IsDNS1123Subdomain(ref.Name)) != 0 || ref.PasswordKey == "" && ref.PrivateKeyKey == "" {
+			return nil, errors.New("connector.secretRef requires a valid Secret name and at least one credential key")
+		}
+		if ref.PasswordKey != "" && len(validation.IsConfigMapKey(ref.PasswordKey)) != 0 {
+			return nil, errors.New("connector.secretRef has an invalid passwordKey")
+		}
+		if ref.PrivateKeyKey != "" {
+			if len(validation.IsConfigMapKey(ref.PrivateKeyKey)) != 0 {
+				return nil, errors.New("connector.secretRef has an invalid privateKeyKey")
+			}
+			conn.PrivateKey = CAPKKHostSecretMountDir(ref.Name) + "/" + ref.PrivateKeyKey
+		}
+	}
+	if existing == nil {
+		return conn, nil
+	}
+
+	vars, ok := existing.(map[string]any)
+	if !ok {
+		return nil, errors.New("vars.connector must be an object")
+	}
+	// Older host vars can still contain the retired option.
+	delete(vars, "password_file")
+	delete(vars, "passwordFile")
+	if ref != nil {
+		for _, field := range []string{
+			_const.VariableConnectorPassword,
+			_const.VariableConnectorPrivateKey, _const.VariableConnectorPrivateKeyContent,
+			_const.VariableConnectorToken, "privateKey", "privateKeyContent", "secretRef", "secret_ref",
+		} {
+			delete(vars, field)
+		}
+	} else {
+		if _, ok := vars[_const.VariableConnectorPrivateKey]; !ok && vars["privateKey"] != nil {
+			vars[_const.VariableConnectorPrivateKey] = vars["privateKey"]
+		}
+		delete(vars, "privateKey")
+	}
+
+	// Keep the non-zero typed fields authoritative over inherited options.
+	data, err := json.Marshal(conn)
+	if err != nil {
+		return nil, errors.Wrap(err, "encode connector")
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return nil, errors.Wrap(err, "decode connector")
+	}
+	maps.Copy(vars, fields)
+
+	return vars, nil
 }
 
 // ConvertMap2Node converts a map[string]any to a yaml.Node by first marshaling to YAML bytes
