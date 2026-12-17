@@ -109,6 +109,20 @@ func (c *localConnector) PutFile(_ context.Context, src []byte, dst string, mode
 	return nil
 }
 
+// UserHomeDir returns the home directory of the configured local user. It
+// looks up the configured user rather than the user running the kk process,
+// so "~" resolves consistently with the account commands run as.
+func (c *localConnector) UserHomeDir(context.Context) (string, error) {
+	u, err := user.Lookup(c.User)
+	if err != nil {
+		return "", errors.Wrapf(err, "failed to get home directory for user %q", c.User)
+	}
+	if u.HomeDir == "" {
+		return "", errors.Errorf("home directory for user %q is empty", c.User)
+	}
+	return u.HomeDir, nil
+}
+
 // FetchFile copies the src file to the dst writer. src is the local filename, dst is the local writer.
 func (c *localConnector) FetchFile(_ context.Context, src string, dst io.Writer) error {
 	file, err := os.Open(src)
