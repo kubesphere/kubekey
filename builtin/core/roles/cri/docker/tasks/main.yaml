@@ -22,10 +22,12 @@
   block:
     - name: Docker | Check if Docker is installed on the system
       ignore_errors: true
-      command: docker version --format '{{ .Client.Version }}' 2>/dev/null || true
+      command: |
+        version=$(docker --version) || exit $?
+        printf '%s\n' "$version" | awk '{ sub(/,$/, "", $3); print $3 }'
       register: docker_install_version
     - name: Docker | Install and configure Docker if not present or version mismatch
-      when: or (.docker_install_version.error | empty | not) (.docker_install_version.stdout | ne .cri.docker_version)
+      when: or (.docker_install_version.error | empty | not) (ne (.docker_install_version.stdout | trim | trimPrefix "v") (.cri.docker_version | trimPrefix "v"))
       block:
         - name: Docker | Copy Docker binary archive to the remote node
           copy:
@@ -89,7 +91,7 @@
 
 # install or update docker service
 - name: Docker | Configure Docker daemon
-  when: or (.docker_install_version.error | empty | not) (.docker_install_version.stdout | ne .cri.docker_version) (.cri.docker.daemon_policy | empty | not)
+  when: or (.docker_install_version.error | empty | not) (ne (.docker_install_version.stdout | trim | trimPrefix "v") (.cri.docker_version | trimPrefix "v")) (.cri.docker.daemon_policy | empty | not)
   block:
     - name: Docker | Read existing Docker daemon configuration
       when: .cri.docker.daemon_policy | eq "merge"
@@ -102,12 +104,12 @@
         src: daemon.json
         dest: /etc/docker/daemon.json
 - name: Docker | Deploy the Docker systemd service file
-  when: or (.docker_install_version.error | empty | not) (.docker_install_version.stdout | ne .cri.docker_version) (.cri.docker.daemon_policy | empty | not)
+  when: or (.docker_install_version.error | empty | not) (ne (.docker_install_version.stdout | trim | trimPrefix "v") (.cri.docker_version | trimPrefix "v")) (.cri.docker.daemon_policy | empty | not)
   template:
     src: docker.service
     dest: /etc/systemd/system/docker.service
 - name: Containerd | Configure containerd
-  when: or (.docker_install_version.error | empty | not) (.docker_install_version.stdout | ne .cri.docker_version) (.cri.docker.daemon_policy | empty | not)
+  when: or (.docker_install_version.error | empty | not) (ne (.docker_install_version.stdout | trim | trimPrefix "v") (.cri.docker_version | trimPrefix "v")) (.cri.docker.daemon_policy | empty | not)
   block:
     - name: Containerd | Read existing containerd configuration
       when: .cri.containerd.config_policy | eq "merge"
@@ -146,7 +148,7 @@
 - name: Containerd | Write the registry configuration for containerd v2
   when:
     - .cri.containerd_version | default "" | hasPrefix "v2."
-    - or (.docker_install_version.error | empty | not) (.docker_install_version.stdout | ne .cri.docker_version) (.cri.docker.daemon_policy | empty | not)
+    - or (.docker_install_version.error | empty | not) (ne (.docker_install_version.stdout | trim | trimPrefix "v") (.cri.docker_version | trimPrefix "v")) (.cri.docker.daemon_policy | empty | not)
   loop: >-
     {{- $hosts := dict -}}
     {{- /* cri.registry.mirrors: every mirror is tried before registry-1.docker.io. */ -}}
@@ -200,12 +202,12 @@
     src: hosts.toml
     dest: /etc/containerd/certs.d/{{ .item.host }}/hosts.toml
 - name: Docker | Deploy the containerd systemd service file
-  when: or (.docker_install_version.error | empty | not) (.docker_install_version.stdout | ne .cri.docker_version) (.cri.docker.daemon_policy | empty | not)
+  when: or (.docker_install_version.error | empty | not) (ne (.docker_install_version.stdout | trim | trimPrefix "v") (.cri.docker_version | trimPrefix "v")) (.cri.docker.daemon_policy | empty | not)
   template:
     src: containerd.service
     dest: /etc/systemd/system/containerd.service
 - name: Docker | Start and enable Docker and containerd services
-  when: or (.docker_install_version.error | empty | not) (.docker_install_version.stdout | ne .cri.docker_version) (.cri.docker.daemon_policy | empty | not)
+  when: or (.docker_install_version.error | empty | not) (ne (.docker_install_version.stdout | trim | trimPrefix "v") (.cri.docker_version | trimPrefix "v")) (.cri.docker.daemon_policy | empty | not)
   command: |
     systemctl daemon-reload && systemctl restart containerd.service && systemctl enable containerd.service
     systemctl daemon-reload && systemctl restart docker.service && systemctl enable docker.service

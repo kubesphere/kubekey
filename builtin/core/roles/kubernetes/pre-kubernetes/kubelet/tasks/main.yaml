@@ -1,0 +1,5 @@
+- include_tasks: ../../tasks/install_kubelet.yaml
+  vars:
+    pre_kubernetes_template_prefix: ../../templates/
+    pre_kubernetes_file_prefix: ../../files/
+    pre_kubernetes_kubeadm_extra_args: false

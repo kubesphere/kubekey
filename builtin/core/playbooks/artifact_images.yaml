@@ -8,7 +8,7 @@
 - hosts:
     - localhost
   roles:
-    - defaults
+    - defaults/cli
 
 - hosts:
     - localhost

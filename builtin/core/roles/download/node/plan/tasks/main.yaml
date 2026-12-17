@@ -1,0 +1,66 @@
+---
+- name: Node artifacts | Validate the target architecture and artifact path
+  assert:
+    that:
+      - list "amd64" "arm64" | has .binary_type
+      - .binary_dir | isAbs
+      - .kubernetes.kube_version | regexMatch "^v[0-9]+\\.[0-9]+\\.[0-9]+([+-][a-zA-Z0-9.+-]+)?$"
+      - .cri.crictl_version | default "" | regexMatch "^v[0-9]+\\.[0-9]+\\.[0-9]+([+-][a-zA-Z0-9.+-]+)?$"
+    fail_msg: "InvalidConfiguration: node artifacts require amd64 or arm64, an absolute binary_dir and valid Kubernetes and crictl versions."
+
+- name: Node artifacts | Select only the target node binaries
+  set_fact:
+    node_downloads: >-
+      {{- $arch := .binary_type -}}
+      {{- $kube := .kubernetes.kube_version -}}
+      {{- $items := list -}}
+      {{- range list "kubeadm" "kubectl" "kubelet" -}}
+        {{- $items = append $items (dict "artifact" . "version" $kube "arch" $arch "path" (printf "kube/%s/%s/%s" $kube $arch .)) -}}
+      {{- end -}}
+      {{- $v := .cri.crictl_version -}}
+      {{- $items = append $items (dict "artifact" "crictl" "version" $v "arch" $arch "path" (printf "crictl/%s/%s/crictl-%s-linux-%s.tar.gz" $v $arch $v $arch)) -}}
+      {{- if eq .cri.container_manager "docker" -}}
+        {{- $v = .cri.docker_version -}}
+        {{- $items = append $items (dict "artifact" "docker" "version" $v "arch" $arch "path" (printf "docker/%s/%s/docker-%s.tgz" $v $arch $v)) -}}
+        {{- if semverCompare ">=1.24.0" $kube -}}
+          {{- $v = .cri.cridockerd_version -}}
+          {{- $items = append $items (dict "artifact" "cridockerd" "version" $v "arch" $arch "path" (printf "cri-dockerd/%s/%s/cri-dockerd-%s.%s.tgz" $v $arch (trimPrefix "v" $v) $arch)) -}}
+        {{- end -}}
+      {{- else if eq .cri.container_manager "containerd" -}}
+        {{- $v = .cri.containerd_version -}}
+        {{- $static := .cri.containerd.static_binary | default false -}}
+        {{- $items = append $items (dict "artifact" "containerd" "version" $v "arch" $arch "static" $static "path" (printf "containerd/%s/%s/containerd-%s%s-linux-%s.tar.gz" $v $arch (ternary "static-" "" $static) (trimPrefix "v" $v) $arch)) -}}
+        {{- $v = .cri.runc_version -}}
+        {{- $items = append $items (dict "artifact" "runc" "version" $v "arch" $arch "path" (printf "runc/%s/%s/runc.%s" $v $arch $arch)) -}}
+      {{- end -}}
+      {{- with .cni.cni_plugins_version -}}
+        {{- $items = append $items (dict "artifact" "cni_plugins" "version" . "arch" $arch "path" (printf "cni/plugins/%s/%s/cni-plugins-linux-%s-%s.tgz" . $arch $arch .)) -}}
+      {{- end -}}
+      {{- $items | toJson -}}
+
+- name: Node artifacts | Require versions for all selected binaries
+  loop: '{{ .node_downloads | toJson }}'
+  assert:
+    that: .item.version | regexMatch "^[a-zA-Z0-9][a-zA-Z0-9.+-]*$"
+    fail_msg: "InvalidConfiguration: missing or invalid version for {{ .item.artifact }}."
+
+- name: Node artifacts | Set the offline bundle path and expected image references
+  when: .capkk_use_offline
+  set_fact:
+    node_image_archive: >-
+      images/{{ .kubernetes.kube_version }}/{{ .binary_type }}/{{ .capkk_control_plane | ternary "control-plane" "worker" }}.tar
+    node_images: >-
+      {{- $repo := .kubernetes.image_repository -}}
+      {{- $version := .kubernetes.kube_version -}}
+      {{- $pause := .kubernetes.sandbox_image -}}
+      {{- $images := list (printf "%s/%s:%s" $pause.registry $pause.repository $pause.tag) (printf "%s/kube-proxy:%s" $repo $version) -}}
+      {{- if .capkk_control_plane -}}
+        {{- range list "kube-apiserver" "kube-controller-manager" "kube-scheduler" -}}
+          {{- $images = append $images (printf "%s/%s:%s" $repo . $version) -}}
+        {{- end -}}
+        {{- if .kubernetes.control_plane_endpoint.type | replace "kube_vip" "kube-vip" | eq "kube-vip" -}}
+          {{- $vip := .kubernetes.control_plane_endpoint.kube_vip.image -}}
+          {{- $images = append $images (printf "%s/%s:%s" $vip.registry $vip.repository $vip.tag) -}}
+        {{- end -}}
+      {{- end -}}
+      {{- concat $images .capkk_offline_images | uniq | toJson -}}
