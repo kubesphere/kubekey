@@ -3,36 +3,17 @@ package core
 import (
 	"context"
 
-	"github.com/cockroachdb/errors"
 	kkcorev1 "github.com/kubesphere/kubekey/api/core/v1"
-	corev1 "k8s.io/api/core/v1"
-	rbacv1 "k8s.io/api/rbac/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
-	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	"github.com/kubesphere/kubekey/v4/cmd/controller-manager/app/options"
-	_const "github.com/kubesphere/kubekey/v4/pkg/const"
 )
-
-const (
-	// defaultServiceAccountName is the default serviceaccount name for playbook's executor pod.
-	defaultServiceAccountName = "kubekey-executor"
-	// defaultServiceAccountName is the default clusterrolebinding name for defaultServiceAccountName.
-	defaultClusterRoleBindingName = "kubekey-executor"
-)
-
-// +kubebuilder:rbac:groups="",resources=serviceaccounts,verbs=get;list;watch;create;update;patch;delete
-// +kubebuilder:rbac:groups="rbac.authorization.k8s.io",resources=clusterroles;clusterrolebindings,verbs=get;list;watch;create;update;patch;delete
 
 // +kubebuilder:webhook:mutating=true,name=default.playbook.kubekey.kubesphere.io,serviceName=kk-webhook-service,serviceNamespace=capkk-system,path=/mutate-kubekey-kubesphere-io-v1-playbook,failurePolicy=fail,sideEffects=None,groups=kubekey.kubesphere.io,resources=playbooks,verbs=create;update,versions=v1,admissionReviewVersions=v1
 
 // PlaybookWebhook handles mutating webhooks for Playbooks.
-type PlaybookWebhook struct {
-	ctrlclient.Client
-}
+type PlaybookWebhook struct{}
 
 var _ admission.Defaulter[*kkcorev1.Playbook] = &PlaybookWebhook{}
 var _ options.Controller = &PlaybookWebhook{}
@@ -43,95 +24,19 @@ func (w *PlaybookWebhook) Name() string {
 }
 
 // SetupWithManager implements controllers.Controller.
-func (w *PlaybookWebhook) SetupWithManager(mgr ctrl.Manager, o options.ControllerManagerServerOptions) error {
-	w.Client = mgr.GetClient()
-
+func (w *PlaybookWebhook) SetupWithManager(mgr ctrl.Manager, _ options.ControllerManagerServerOptions) error {
 	return ctrl.NewWebhookManagedBy(mgr, &kkcorev1.Playbook{}).
 		WithDefaulter(w).
 		Complete()
 }
 
 // Default implements admission.Defaulter.
-func (w *PlaybookWebhook) Default(ctx context.Context, playbook *kkcorev1.Playbook) error {
-	// The executor of a Playbook another driver runs is not this cluster's
-	// business, so leave its service account alone.
-	if source := kkcorev1.SourceOf(playbook); source != "" && source != kkcorev1.SourceCapkk {
+func (w *PlaybookWebhook) Default(_ context.Context, playbook *kkcorev1.Playbook) error {
+	if kkcorev1.SourceOf(playbook) != "" {
 		return nil
-	}
-	if playbook.Spec.ServiceAccountName == "" && _const.Getenv(_const.ExecutorClusterRole) != "" {
-		// should create default service account in current namespace
-		if err := w.syncServiceAccount(ctx, playbook, _const.Getenv(_const.ExecutorClusterRole)); err != nil {
-			return err
-		}
-		playbook.Spec.ServiceAccountName = defaultServiceAccountName
 	}
 	if playbook.Spec.ServiceAccountName == "" {
 		playbook.Spec.ServiceAccountName = "default"
 	}
-
 	return nil
-}
-
-func (w *PlaybookWebhook) syncServiceAccount(ctx context.Context, playbook *kkcorev1.Playbook, clusterrole string) error {
-	// check if clusterrole is exist
-	cr := &rbacv1.ClusterRole{}
-	if err := w.Get(ctx, ctrlclient.ObjectKey{Name: clusterrole}, cr); err != nil {
-		return errors.Wrapf(err, "failed to get clusterrole %q for playbook %q", clusterrole, ctrlclient.ObjectKeyFromObject(playbook))
-	}
-	// check if the default service account is exist
-	sa := &corev1.ServiceAccount{}
-	if err := w.Get(ctx, ctrlclient.ObjectKey{Namespace: playbook.Namespace, Name: defaultServiceAccountName}, sa); err != nil {
-		if !apierrors.IsNotFound(err) {
-			return errors.Wrapf(err, "failed to get serviceaccount %q for playbook %q", defaultServiceAccountName, ctrlclient.ObjectKeyFromObject(playbook))
-		}
-		// create service account if not exist.
-		sa = &corev1.ServiceAccount{
-			ObjectMeta: metav1.ObjectMeta{
-				Namespace: playbook.Namespace,
-				Name:      defaultServiceAccountName,
-			},
-		}
-		if err := w.Create(ctx, sa); err != nil {
-			return errors.WithStack(err)
-		}
-	}
-	// check if the service account is bound to the default cluster role
-	crb := &rbacv1.ClusterRoleBinding{}
-	if err := w.Get(ctx, ctrlclient.ObjectKey{Name: defaultClusterRoleBindingName}, crb); err != nil {
-		if !apierrors.IsNotFound(err) {
-			return errors.Wrapf(err, "failed to get clusterrolebinding %q for playbook %q", defaultClusterRoleBindingName, ctrlclient.ObjectKeyFromObject(playbook))
-		}
-		// create clusterrolebinding if not exist
-		return w.Create(ctx, &rbacv1.ClusterRoleBinding{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: defaultClusterRoleBindingName,
-			},
-			Subjects: []rbacv1.Subject{
-				{
-					Kind:      "ServiceAccount",
-					Name:      defaultServiceAccountName,
-					Namespace: playbook.Namespace,
-				},
-			},
-			RoleRef: rbacv1.RoleRef{
-				Kind: "ClusterRole",
-				Name: clusterrole,
-			},
-		})
-	}
-
-	for _, sj := range crb.Subjects {
-		if sj.Kind == "ServiceAccount" && sj.Name == defaultServiceAccountName && sj.Namespace == playbook.Namespace {
-			return nil
-		}
-	}
-	ncrb := crb.DeepCopy()
-	ncrb.Subjects = append(crb.Subjects, rbacv1.Subject{
-		Kind:      "ServiceAccount",
-		Name:      defaultServiceAccountName,
-		Namespace: playbook.Namespace,
-	})
-
-	return errors.Wrapf(w.Patch(ctx, ncrb, ctrlclient.MergeFrom(crb)),
-		"fail to update clusterrolebinding %q for playbook %q", defaultClusterRoleBindingName, ctrlclient.ObjectKeyFromObject(playbook))
 }
