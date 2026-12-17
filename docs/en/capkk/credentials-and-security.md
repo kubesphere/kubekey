@@ -1,0 +1,56 @@
+# Credentials and security
+
+## Set up same-namespace SSH credentials
+
+Create one Secret per host or credential boundary in the same management-cluster namespace as the KKCluster and its Inventory. Use a key from your secret manager or an SSH key file already restricted to the operator.
+
+```sh
+kubectl --kubeconfig "$MGMT_KUBECONFIG" -n "$WORKLOAD_NAMESPACE" \
+  create secret generic cp-0-ssh --type=kubernetes.io/ssh-auth \
+  --from-file=ssh-privatekey=/secure/path/cp-0.key
+```
+
+Reference it from the host's entry in `KKCluster.spec.inventory`.
+
+```yaml
+- name: cp-0
+  connector:
+    type: ssh
+    host: 192.0.2.11
+    port: 22
+    user: ubuntu
+    secretRef:
+      name: cp-0-ssh
+      privateKeyKey: ssh-privatekey
+```
+
+The SSH connector supports the existing `password` and `private_key` fields. Use `secretRef.privateKeyKey` to reference a private key stored in a Kubernetes Secret. Keep credentials out of checked-in manifests, shell history, and collected logs.
+
+## Migrate and rotate credentials
+
+1. Record each affected binding ID, host, port, current SSH user, and provider ID. Drain in-flight attempts before changing the credentials they use.
+2. Stage the replacement Secret and authorize the new key or password on the corresponding host. Move inline `connector.password` and legacy private-key paths to `connector.secretRef`. For setups using the legacy SSH private-key annotation `kkcluster.infrastructure.cluster.x-k8s.io/ssh-auth`, map each host to the Secret and data key it used.
+3. Verify connectivity, host identity, and fresh host-check results for the new Secret reference. Confirm that binding and provider IDs match the recorded IDs. Remove the old annotation after every host has an explicit reference.
+4. Retire the old credential after verification and completion of attempts that used it. If the new credential fails, restore the previous known-good Secret reference and verify again before resuming. For an exposed credential, issue a replacement and revoke the compromised credential.
+
+## Authorize non-root SSH for CABPK
+
+Use an account that can run the required commands with non-interactive `sudo -n` and without a terminal. Validate the specific operations against the release's CABPK inputs during preflight, including write access to the kubeadm configuration path and the commands used to bootstrap the node.
+
+Connector-wide command redaction, sensitive-file delivery, and managed-executor gating are tracked in follow-up hardening PRs.
+
+## Verify identities and authorizations
+
+| Identity | Scope |
+| --- | --- |
+| `capkk-controller-manager` | Reconciles CAPKK resources, authorizes managed attempts, and serves CAPKK validation through `capkk-webhook-service`. Renews `controller-leader-election-capkk`. |
+| `kk-controller-manager` | Reconciles only KubeKey resources annotated `kubekey.kubesphere.io/source: capkk` in the CAPKK release. Serves Playbook defaulting through `kk-webhook-service` and renews `controller-leader-election-kk`. |
+| Managed executor ServiceAccount | Uses a per-attempt namespaced Role for the named Playbook, its status, and the named Inventory when required. Localhost-only component attempts have no Inventory grant. |
+
+The consolidated chart grants each manager explicit ClusterRole rules and a namespace-scoped Role for its Lease. Check the two Leases in the provider namespace over multiple renewals. Check that an executor ServiceAccount can read its named Playbook and update the authorized status but is denied Secret enumeration, Pod creation, Lease changes, and RBAC management.
+
+The CAPKK manager uses a protected workload-cluster connection to issue a short-lived `TokenRequest` for a component attempt. That identity is scoped to the component's approved resources and actions. Use the attempt's read-only kubeconfig only for the relevant workload API command. Management API traffic and Playbook status updates continue to use the Pod's management-cluster identity. Confirm temporary credentials and bindings are removed after completion. If authorization expires during an operation, verify what completed before requesting another attempt. See [Kubernetes ServiceAccount credentials](https://kubernetes.io/docs/reference/access-authn-authz/service-accounts-admin/).
+
+## Retire old administrator kubeconfig copies
+
+Inspect upgraded nodes for copies of `/etc/kubernetes/admin.conf` distributed by older CAPKK workflows. Check consumers and establish scoped replacement kubeconfigs before removing those copies and any shared-volume or backup copies. Preserve kubeadm-managed control-plane files still required by the operator. Handle exposed certificates according to their identity and privileges. Removing the file leaves any copies of its client certificate usable until expiration or revocation of the relevant trust or privileges. Older `system:masters` credentials bypass ordinary RBAC, so review the cluster's client CA response plan if such a credential leaked. See [kubeadm certificate management](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-certs/).

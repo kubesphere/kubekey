@@ -1,0 +1,19 @@
+{{- /* Keep the schemas in config/capkk/crds and render conversion for the release namespace. */ -}}
+{{- range $path, $_ := .Files.Glob "files/crds/*.yaml" }}
+{{- $crd := $.Files.Get $path | fromYaml }}
+{{- $annotations := merge (dict "helm.sh/resource-policy" "keep") (default dict $crd.metadata.annotations) }}
+{{- $_ := set $crd.metadata "annotations" $annotations }}
+{{- if eq $crd.spec.group "infrastructure.cluster.x-k8s.io" }}
+{{- $service := dict "name" "capkk-webhook-service" "namespace" $.Release.Namespace "path" "/convert" }}
+{{- $client := dict "service" $service }}
+{{- if $.Values.webhook.certManager.enabled }}
+{{- $_ := merge $annotations (include "capkk.webhookCAAnnotation" $ | fromYaml) }}
+{{- else if $.Values.webhook.caBundle }}
+{{- $_ := set $client "caBundle" $.Values.webhook.caBundle }}
+{{- end }}
+{{- $conversion := dict "conversionReviewVersions" (list "v1") "clientConfig" $client }}
+{{- $_ := set $crd.spec "conversion" (dict "strategy" "Webhook" "webhook" $conversion) }}
+{{- end }}
+---
+{{ toYaml $crd }}
+{{- end }}

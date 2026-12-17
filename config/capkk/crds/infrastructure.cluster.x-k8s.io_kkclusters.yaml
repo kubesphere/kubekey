@@ -3,9 +3,10 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.17.2-0.20250203100058-d1f73b5ea552
+    controller-gen.kubebuilder.io/version: v0.20.1
   labels:
     cluster.x-k8s.io/v1beta1: v1beta1
+    cluster.x-k8s.io/v1beta2: v1beta2
   name: kkclusters.infrastructure.cluster.x-k8s.io
 spec:
   group: infrastructure.cluster.x-k8s.io
@@ -59,6 +60,43 @@ spec:
           spec:
             description: KKClusterSpec defines the desired state of KKCluster.
             properties:
+              components:
+                description: Components contains overrides for shared cluster components.
+                properties:
+                  cni:
+                    description: CNI holds overrides for the shared cni configuration.
+                    type: object
+                    x-kubernetes-preserve-unknown-fields: true
+                  nodeLabelPolicy:
+                    description: NodeLabelPolicy controls CAPKK's management of node
+                      roles after registration.
+                    properties:
+                      removeControlPlaneTaintForWorkers:
+                        description: RemoveControlPlaneTaintForWorkers allows scheduling
+                          on control-plane nodes explicitly assigned the worker role.
+                        type: boolean
+                    type: object
+                  storageClass:
+                    description: StorageClass holds overrides for the shared storage_class
+                      configuration.
+                    type: object
+                    x-kubernetes-preserve-unknown-fields: true
+                type: object
+              controlPlaneEndpoint:
+                description: ControlPlaneEndpoint is the endpoint for the workload
+                  cluster's Kubernetes API.
+                properties:
+                  host:
+                    description: The hostname on which the API server is serving.
+                    type: string
+                  port:
+                    description: The port on which the API server is serving.
+                    format: int32
+                    type: integer
+                required:
+                - host
+                - port
+                type: object
               controlPlaneEndpointType:
                 description: |-
                   ControlPlaneEndpointType defines the type of control plane endpoint. such as dns, vip.
@@ -84,10 +122,36 @@ spec:
                         password:
                           description: Password is the password of the host.
                           type: string
+                        port:
+                          description: Port is the SSH port. It defaults to 22 when
+                            omitted.
+                          format: int32
+                          maximum: 65535
+                          minimum: 1
+                          type: integer
                         privateKey:
                           description: PrivateKey is the private key of the host.
                             default is ~/.ssh/id_rsa.
                           type: string
+                        secretRef:
+                          description: SecretRef selects SSH credentials in the KKCluster's
+                            namespace.
+                          properties:
+                            name:
+                              description: Name is the name of the Secret.
+                              minLength: 1
+                              type: string
+                            passwordKey:
+                              description: PasswordKey selects the SSH password from
+                                the Secret.
+                              type: string
+                            privateKeyKey:
+                              description: PrivateKeyKey selects the SSH private key
+                                from the Secret.
+                              type: string
+                          required:
+                          - name
+                          type: object
                         type:
                           description: Type to connector the host.
                           type: string
@@ -112,6 +176,96 @@ spec:
           status:
             description: KKClusterStatus defines the observed state of KKCluster.
             properties:
+              components:
+                additionalProperties:
+                  description: ComponentOperationStatus tracks the desired configuration,
+                    the current attempt, and the last verified application.
+                  properties:
+                    appliedDigest:
+                      type: string
+                    appliedVersion:
+                      type: string
+                    attempt:
+                      format: int32
+                      type: integer
+                    desiredDigest:
+                      type: string
+                    desiredVersion:
+                      type: string
+                    failureMessage:
+                      type: string
+                    failureReason:
+                      type: string
+                    inputDigest:
+                      type: string
+                    lastVerifiedAt:
+                      format: date-time
+                      type: string
+                    nextRetryAt:
+                      format: date-time
+                      type: string
+                    operationID:
+                      type: string
+                    pendingRevocations:
+                      items:
+                        description: |-
+                          PendingRevocationRef identifies a temporary authorization resource by operation, cluster, and UID.
+                          Cluster selects the management or workload cluster for the owning operation.
+                        properties:
+                          apiVersion:
+                            type: string
+                          attempt:
+                            format: int32
+                            type: integer
+                          cluster:
+                            type: string
+                          kind:
+                            type: string
+                          name:
+                            type: string
+                          namespace:
+                            type: string
+                          operationID:
+                            type: string
+                          playbookUID:
+                            description: |-
+                              UID is a type that holds unique ID values, including UUIDs.  Because we
+                              don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                              intent and helps make sure that UIDs and names do not get conflated.
+                            type: string
+                          uid:
+                            description: |-
+                              UID is a type that holds unique ID values, including UUIDs.  Because we
+                              don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                              intent and helps make sure that UIDs and names do not get conflated.
+                            type: string
+                        required:
+                        - apiVersion
+                        - attempt
+                        - cluster
+                        - kind
+                        - name
+                        - operationID
+                        - playbookUID
+                        - uid
+                        type: object
+                      type: array
+                    phase:
+                      type: string
+                    playbookName:
+                      type: string
+                    playbookUID:
+                      description: |-
+                        UID is a type that holds unique ID values, including UUIDs.  Because we
+                        don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                        intent and helps make sure that UIDs and names do not get conflated.
+                      type: string
+                    retryCount:
+                      format: int32
+                      type: integer
+                  type: object
+                description: Components records operation status by component name.
+                type: object
               conditions:
                 description: Conditions defines current service state of the KKCluster.
                 items:
@@ -157,11 +311,20 @@ spec:
                   - type
                   type: object
                 type: array
+              controlPlaneInitialized:
+                description: ControlPlaneInitialized records that the endpoint and
+                  required host checks were verified.
+                type: boolean
               failureMessage:
                 type: string
               failureReason:
                 description: FailureReason
                 type: string
+              observedGeneration:
+                description: ObservedGeneration is the most recent KKCluster generation
+                  observed by the controller.
+                format: int64
+                type: integer
               ready:
                 description: if Ready to create cluster. usage after inventory is
                   ready.
@@ -170,5 +333,384 @@ spec:
         type: object
     served: true
     storage: true
+    subresources:
+      status: {}
+  - name: v1beta2
+    schema:
+      openAPIV3Schema:
+        description: KKCluster represents infrastructure shared by the machines of
+          a workload cluster.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            properties:
+              components:
+                description: KKClusterComponentsSpec configures cluster-wide components
+                  independently of node bootstrap.
+                properties:
+                  cni:
+                    description: CNI holds overrides for the shared cni configuration.
+                    type: object
+                    x-kubernetes-preserve-unknown-fields: true
+                  nodeLabelPolicy:
+                    description: NodeLabelPolicy controls CAPKK's management of node
+                      roles after registration.
+                    properties:
+                      removeControlPlaneTaintForWorkers:
+                        description: RemoveControlPlaneTaintForWorkers allows scheduling
+                          on control-plane nodes explicitly assigned the worker role.
+                        type: boolean
+                    type: object
+                  storageClass:
+                    description: StorageClass holds overrides for the shared storage_class
+                      configuration.
+                    type: object
+                    x-kubernetes-preserve-unknown-fields: true
+                type: object
+              controlPlaneEndpoint:
+                description: APIEndpoint is the address of the workload Kubernetes
+                  API.
+                minProperties: 1
+                properties:
+                  host:
+                    maxLength: 512
+                    minLength: 1
+                    type: string
+                  port:
+                    format: int32
+                    maximum: 65535
+                    minimum: 1
+                    type: integer
+                type: object
+              controlPlaneEndpointType:
+                description: ControlPlaneEndpointType defines the type of control
+                  plane endpoint used for communication with the cluster.
+                type: string
+              hostCheckGroup:
+                type: string
+              inventory:
+                items:
+                  properties:
+                    connector:
+                      description: Connector to connect the host.
+                      properties:
+                        host:
+                          description: Host address. default use host.name.
+                          type: string
+                        password:
+                          description: Password is the password of the host.
+                          type: string
+                        port:
+                          description: Port is the SSH port. It defaults to 22 when
+                            omitted.
+                          format: int32
+                          maximum: 65535
+                          minimum: 1
+                          type: integer
+                        privateKey:
+                          description: PrivateKey is the private key of the host.
+                            default is ~/.ssh/id_rsa.
+                          type: string
+                        secretRef:
+                          description: SecretRef selects SSH credentials in the KKCluster's
+                            namespace.
+                          properties:
+                            name:
+                              description: Name is the name of the Secret.
+                              minLength: 1
+                              type: string
+                            passwordKey:
+                              description: PasswordKey selects the SSH password from
+                                the Secret.
+                              type: string
+                            privateKeyKey:
+                              description: PrivateKeyKey selects the SSH private key
+                                from the Secret.
+                              type: string
+                          required:
+                          - name
+                          type: object
+                        type:
+                          description: Type to connector the host.
+                          type: string
+                        user:
+                          description: User is the user name of the host. default
+                            is root.
+                          type: string
+                      type: object
+                    name:
+                      description: Name of the host.
+                      type: string
+                    vars:
+                      description: Vars for the host.
+                      type: object
+                      x-kubernetes-preserve-unknown-fields: true
+                  type: object
+                type: array
+              tolerate:
+                type: boolean
+            type: object
+          status:
+            properties:
+              components:
+                additionalProperties:
+                  description: ComponentOperationStatus tracks the desired configuration,
+                    the current attempt, and the last verified application.
+                  properties:
+                    appliedDigest:
+                      type: string
+                    appliedVersion:
+                      type: string
+                    attempt:
+                      format: int32
+                      type: integer
+                    desiredDigest:
+                      type: string
+                    desiredVersion:
+                      type: string
+                    failureMessage:
+                      type: string
+                    failureReason:
+                      type: string
+                    inputDigest:
+                      type: string
+                    lastVerifiedAt:
+                      format: date-time
+                      type: string
+                    nextRetryAt:
+                      format: date-time
+                      type: string
+                    operationID:
+                      type: string
+                    pendingRevocations:
+                      items:
+                        description: |-
+                          PendingRevocationRef identifies a temporary authorization resource by operation, cluster, and UID.
+                          Cluster selects the management or workload cluster for the owning operation.
+                        properties:
+                          apiVersion:
+                            type: string
+                          attempt:
+                            format: int32
+                            type: integer
+                          cluster:
+                            type: string
+                          kind:
+                            type: string
+                          name:
+                            type: string
+                          namespace:
+                            type: string
+                          operationID:
+                            type: string
+                          playbookUID:
+                            description: |-
+                              UID is a type that holds unique ID values, including UUIDs.  Because we
+                              don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                              intent and helps make sure that UIDs and names do not get conflated.
+                            type: string
+                          uid:
+                            description: |-
+                              UID is a type that holds unique ID values, including UUIDs.  Because we
+                              don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                              intent and helps make sure that UIDs and names do not get conflated.
+                            type: string
+                        required:
+                        - apiVersion
+                        - attempt
+                        - cluster
+                        - kind
+                        - name
+                        - operationID
+                        - playbookUID
+                        - uid
+                        type: object
+                      type: array
+                    phase:
+                      type: string
+                    playbookName:
+                      type: string
+                    playbookUID:
+                      description: |-
+                        UID is a type that holds unique ID values, including UUIDs.  Because we
+                        don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                        intent and helps make sure that UIDs and names do not get conflated.
+                      type: string
+                    retryCount:
+                      format: int32
+                      type: integer
+                  type: object
+                type: object
+              conditions:
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              deprecated:
+                properties:
+                  v1beta1:
+                    properties:
+                      conditions:
+                        description: Conditions provide observations of the operational
+                          state of a Cluster API resource.
+                        items:
+                          description: Condition defines an observation of a Cluster
+                            API resource operational state.
+                          properties:
+                            lastTransitionTime:
+                              description: |-
+                                Last time the condition transitioned from one status to another.
+                                This should be when the underlying condition changed. If that is not known, then using the time when
+                                the API field changed is acceptable.
+                              format: date-time
+                              type: string
+                            message:
+                              description: |-
+                                A human readable message indicating details about the transition.
+                                This field may be empty.
+                              type: string
+                            reason:
+                              description: |-
+                                The reason for the condition's last transition in CamelCase.
+                                The specific API may choose whether or not this field is considered a guaranteed API.
+                                This field may be empty.
+                              type: string
+                            severity:
+                              description: |-
+                                severity provides an explicit classification of Reason code, so the users or machines can immediately
+                                understand the current situation and act accordingly.
+                                The Severity field MUST be set only when Status=False.
+                              type: string
+                            status:
+                              description: status of the condition, one of True, False,
+                                Unknown.
+                              type: string
+                            type:
+                              description: |-
+                                type of condition in CamelCase or in foo.example.com/CamelCase.
+                                Many .condition.type values are consistent across resources like Available, but because arbitrary conditions
+                                can be useful (see .node.status.conditions), the ability to deconflict is important.
+                              type: string
+                          required:
+                          - lastTransitionTime
+                          - status
+                          - type
+                          type: object
+                        type: array
+                      controlPlaneInitialized:
+                        type: boolean
+                      ready:
+                        type: boolean
+                    type: object
+                type: object
+              failureDomains:
+                items:
+                  description: FailureDomain identifies a placement domain for workload
+                    machines.
+                  properties:
+                    attributes:
+                      additionalProperties:
+                        type: string
+                      type: object
+                    controlPlane:
+                      type: boolean
+                    name:
+                      type: string
+                  required:
+                  - name
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
+              failureMessage:
+                type: string
+              failureReason:
+                type: string
+              initialization:
+                description: KKClusterInitializationStatus records one-time verification
+                  of the endpoint and host checks.
+                minProperties: 1
+                properties:
+                  provisioned:
+                    type: boolean
+                type: object
+              observedGeneration:
+                format: int64
+                type: integer
+            type: object
+        type: object
+    served: true
+    storage: false
     subresources:
       status: {}

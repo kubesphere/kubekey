@@ -5,6 +5,7 @@ namespace: capkk-system
 
 resources:
 - namespace.yaml
+- configmap.yaml
 - crds/infrastructure.cluster.x-k8s.io_kkclusters.yaml
 - crds/infrastructure.cluster.x-k8s.io_kkmachines.yaml
 - crds/infrastructure.cluster.x-k8s.io_kkmachinetemplates.yaml
@@ -12,7 +13,8 @@ resources:
 - crds/kubekey.kubesphere.io_playbooks.yaml
 - webhook/manifests.yaml
 - webhook/issuer.yaml
-- rbac/role.yaml
+- rbac/capkk-controller-manager-role.yaml
+- rbac/kk-controller-manager-role.yaml
 - rbac/serviceaccount.yaml
 - deployment/kk-controller-manager.yaml
 - deployment/capkk-controller-manager.yaml
@@ -24,3 +26,36 @@ commonLabels:
 images:
 - name: capkk-controller-manager-image
 - name: kk-controller-manager-image
+
+patches:
+- target:
+    group: apiextensions.k8s.io
+    version: v1
+    kind: CustomResourceDefinition
+    name: (kkclusters|kkmachines|kkmachinetemplates)\.infrastructure\.cluster\.x-k8s\.io
+  patch: |-
+    - op: add
+      path: /metadata/annotations/cert-manager.io~1inject-ca-from
+      value: capkk-system/capkk-serving-cert
+    - op: add
+      path: /spec/conversion
+      value:
+        strategy: Webhook
+        webhook:
+          conversionReviewVersions:
+          - v1
+          clientConfig:
+            service:
+              namespace: capkk-system
+              name: capkk-webhook-service
+              path: /convert
+- target:
+    group: admissionregistration.k8s.io
+    version: v1
+    kind: (Mutating|Validating)WebhookConfiguration
+    name: (default|validate)-capkk
+  patch: |-
+    - op: add
+      path: /metadata/annotations
+      value:
+        cert-manager.io/inject-ca-from: capkk-system/capkk-serving-cert
