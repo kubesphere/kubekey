@@ -69,7 +69,7 @@ var GetHostnames = func(name []string) GetFunc {
 			// Handle random host selection from group (e.g., "group|random")
 			regexForRandom := regexp.MustCompile(`^(.+?)\s*\|\s*random$`)
 			if match := regexForRandom.FindStringSubmatch(strings.TrimSpace(n)); match != nil {
-				if group, ok := ConvertGroup(vv.value.Inventory)[match[1]]; ok {
+				if group := ConvertGroup(vv.value.Inventory)[match[1]]; len(group) > 0 {
 					hs = append(hs, group[rand.Intn(len(group))])
 				}
 			}
