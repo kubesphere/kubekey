@@ -2,13 +2,13 @@
 - name: Should found network interface
   command:  |
     {{- if .internal_ipv4 | empty | not }}
-    if [ ! ip -o addr show | grep -q {{ .internal_ipv4 }} ]; then
+    if ! ip -o addr show | grep -q {{ .internal_ipv4 }}; then
       echo "No ipv4 network interface found"
       exit 1
     fi
     {{- end }}
     {{- if .internal_ipv6 | empty | not }}
-    if [ ! ip -o addr show | grep -q {{ .internal_ipv6 }} ]; then
+    if ! ip -o addr show | grep -q {{ .internal_ipv6 }}; then
       echo "No ipv6 network interface found"
       exit 1
     fi
