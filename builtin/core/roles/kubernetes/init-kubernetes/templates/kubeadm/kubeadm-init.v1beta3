@@ -201,21 +201,29 @@ clusterDNS:
 maxPods: {{ .kubernetes.kubelet.max_pods }}
 podPidsLimit: {{ .kubernetes.kubelet.pod_pids_limit }}
 rotateCertificates: true
+nodeStatusUpdateFrequency: {{ .kubernetes.kubelet.node_status_update_frequency }}
+{{- if .kubernetes.kubelet.kube_reserved | empty | not }}
 kubeReserved:
-  cpu: 200m
-  memory: 250Mi
+{{ .kubernetes.kubelet.kube_reserved | toYaml | indent 2 }}
+{{- end }}
+{{- if .kubernetes.kubelet.system_reserved | empty | not }}
 systemReserved:
-  cpu: 200m
-  memory: 250Mi
+{{ .kubernetes.kubelet.system_reserved | toYaml | indent 2 }}
+{{- end }}
+{{- if .kubernetes.kubelet.eviction_hard | empty | not }}
 evictionHard:
-  memory.available: 5%
-  pid.available: 10%
+{{ .kubernetes.kubelet.eviction_hard | toYaml | indent 2 }}
+{{- end }}
 evictionSoft:
   memory.available: 10%
 evictionSoftGracePeriod:
   memory.available: 2m
 evictionMaxPodGracePeriod: 120
 evictionPressureTransitionPeriod: 30s
+serializeImagePulls: {{ .kubernetes.kubelet.serialize_image_pulls }}
+{{- if semverCompare ">=1.27.0" .kubernetes.kube_version }}
+maxParallelImagePulls: {{ .kubernetes.kubelet.max_parallel_image_pulls }}
+{{- end }}
 {{- if .security_enhancement }}
 readOnlyPort: 0
 protectKernelDefaults: true

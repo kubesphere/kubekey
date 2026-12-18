@@ -25,6 +25,39 @@
     fail_msg: >-
       This version of KubeKey only supports Kubernetes versions greater than or equal to {{ .cluster_require.kube_version_min_required }}. You are attempting to use version {{ .kubernetes.kube_version }}.
 
+- name: Kubernetes | Fail if kubelet node status update frequency is invalid
+  run_once: true
+  assert:
+    that:
+      - .kubernetes.kubelet.node_status_update_frequency | toString | regexMatch "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+    fail_msg: >-
+      kubernetes.kubelet.node_status_update_frequency ({{ .kubernetes.kubelet.node_status_update_frequency }})
+      must be a Go duration string such as "10s" or "1m30s".
+
+- name: Kubernetes | Fail if kubelet image pull parallelism is invalid
+  run_once: true
+  assert:
+    that:
+      - le 1 (.kubernetes.kubelet.max_parallel_image_pulls | int)
+      - |-
+        {{- if not .kubernetes.kubelet.serialize_image_pulls -}}true{{- else -}}{{ le (.kubernetes.kubelet.max_parallel_image_pulls | int) 1 }}{{- end -}}
+    fail_msg: >-
+      kubernetes.kubelet.max_parallel_image_pulls ({{ .kubernetes.kubelet.max_parallel_image_pulls }})
+      must be a positive integer, and it cannot be greater than 1 while
+      kubernetes.kubelet.serialize_image_pulls is true: kubelet rejects that combination.
+      Set serialize_image_pulls to false to pull images in parallel.
+
+- name: Kubernetes | Fail if kubelet image pull parallelism is unsupported
+  run_once: true
+  when: .kubernetes.kube_version | semverCompare ">=1.27.0" | not
+  assert:
+    that:
+      - le (.kubernetes.kubelet.max_parallel_image_pulls | int) 1
+    fail_msg: >-
+      kubernetes.kubelet.max_parallel_image_pulls ({{ .kubernetes.kubelet.max_parallel_image_pulls }})
+      greater than 1 requires Kubernetes 1.27 or later: the maxParallelImagePulls field was
+      added to KubeletConfiguration in v1.27. Keep it at 1 on Kubernetes {{ .kubernetes.kube_version }}.
+
 - name: Kubernetes | Check if Kubernetes is installed
   block:
     - name: Kubernetes | Validate Kubernetes service status and version

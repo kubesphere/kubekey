@@ -515,8 +515,8 @@ spec:
 	if got := getNested(t, cfg, "kubernetes", "kubelet", "extra_config", "clusterDomain"); got != "cluster.local" {
 		t.Errorf("kubelet.extra_config.clusterDomain = %v, want cluster.local", got)
 	}
-	if got := getNested(t, cfg, "kubernetes", "kubelet", "extra_config", "evictionHard", "memory.available"); got != "5%" {
-		t.Errorf("kubelet.extra_config.evictionHard.memory.available = %v, want 5%%", got)
+	if got := getNested(t, cfg, "kubernetes", "kubelet", "eviction_hard", "memory.available"); got != "5%" {
+		t.Errorf("kubelet.eviction_hard.memory.available = %v, want 5%%", got)
 	}
 	if got := getNested(t, cfg, "kubernetes", "kubelet", "feature_gates", "CSIVolumeHealth"); got != true {
 		t.Errorf("kubelet.feature_gates.CSIVolumeHealth = %v, want true", got)
