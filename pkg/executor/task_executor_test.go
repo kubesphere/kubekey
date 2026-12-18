@@ -105,6 +105,12 @@ func TestNormalizeJSONNumbers(t *testing.T) {
 		"nested": map[string]any{"value": json.Number("9007199254740993")},
 		"list":   []any{json.Number("1"), json.Number("2.5")},
 		"str":    "foo",
+		// Integers in the uint64 range must not degrade to float64 (precision
+		// loss + scientific notation rendering), e.g. etcd member IDs.
+		"uint64":          json.Number("11734945144081438659"),
+		"uint64_boundary": json.Number("9223372036854775808"),
+		"uint64_max":      json.Number("18446744073709551615"),
+		"over_uint64":     json.Number("18446744073709551616000"),
 	}
 	out := normalizeJSONNumbers(input).(map[string]any)
 
@@ -123,5 +129,17 @@ func TestNormalizeJSONNumbers(t *testing.T) {
 	}
 	if _, ok := list[1].(float64); !ok {
 		t.Fatalf("expected list[1] to be float64, got %T", list[1])
+	}
+	if u := out["uint64"].(uint64); u != 11734945144081438659 {
+		t.Fatalf("expected uint64 to be 11734945144081438659, got %d", u)
+	}
+	if u := out["uint64_boundary"].(uint64); u != 9223372036854775808 {
+		t.Fatalf("expected uint64_boundary to be 9223372036854775808, got %d", u)
+	}
+	if u := out["uint64_max"].(uint64); u != 18446744073709551615 {
+		t.Fatalf("expected uint64_max to be 18446744073709551615, got %d", u)
+	}
+	if _, ok := out["over_uint64"].(float64); !ok {
+		t.Fatalf("expected over_uint64 to be float64, got %T", out["over_uint64"])
 	}
 }
