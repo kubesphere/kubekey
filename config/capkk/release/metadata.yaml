@@ -1,10 +1,11 @@
-# maps release series of major.minor to cluster-api contract version
-# the contract version may change between minor or major versions, but *not*
-# between patch versions.
-#
-# update this file only when a new major or minor version is released
+# Maps CAPKK major.minor release series to Cluster API contracts.
+# Update this mapping for a new major or minor series, never for a patch.
 apiVersion: clusterctl.cluster.x-k8s.io/v1alpha3
+kind: Metadata
 releaseSeries:
+  - major: 4
+    minor: 1
+    contract: v1beta2
   - major: 4
     minor: 0
     contract: v1beta1

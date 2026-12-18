@@ -25,6 +25,3 @@ import (
 
 //go:embed playbooks roles
 var BuiltinPlaybook embed.FS
-
-//go:embed defaults
-var Defaults embed.FS

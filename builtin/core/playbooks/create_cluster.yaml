@@ -12,7 +12,7 @@
     - all
   gather_facts: true
   roles:
-    - defaults
+    - defaults/cli
     - precheck
 
 # Download all required software and generate certificates on the localhost

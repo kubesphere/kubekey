@@ -12,6 +12,8 @@ import (
 func init() {
 	utilruntime.Must(options.Register(&KKClusterReconciler{}))
 	utilruntime.Must(options.Register(&KKClusterWebhook{}))
+	utilruntime.Must(options.Register(&kkConversionWebhook{}))
+	utilruntime.Must(options.Register(&capkkMigrationWebhook{}))
 	utilruntime.Must(options.Register(&InventoryReconciler{}))
 	utilruntime.Must(options.Register(&KKMachineReconciler{}))
 }

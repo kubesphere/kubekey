@@ -4,6 +4,9 @@ import (
 	"context"
 
 	capkkinfrav1beta1 "github.com/kubesphere/kubekey/api/capkk/infrastructure/v1beta1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/util/validation/field"
+	clusterv1 "sigs.k8s.io/cluster-api/api/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
@@ -23,6 +26,11 @@ var _ options.Controller = &KKClusterWebhook{}
 
 // Default implements admission.Defaulter.
 func (w *KKClusterWebhook) Default(ctx context.Context, kkcluster *capkkinfrav1beta1.KKCluster) error {
+	endpoint := kkcluster.Spec.ControlPlaneEndpoint
+	if endpoint != (clusterv1.APIEndpoint{}) && !validClusterEndpoint(endpoint) {
+		return apierrors.NewInvalid(capkkinfrav1beta1.SchemeGroupVersion.WithKind("KKCluster").GroupKind(), kkcluster.Name,
+			field.ErrorList{field.Invalid(field.NewPath("spec", "controlPlaneEndpoint"), endpoint, "requires an IP address or DNS name and a port in 1-65535")})
+	}
 	if kkcluster.Spec.HostCheckGroup == "" {
 		kkcluster.Spec.HostCheckGroup = _const.VariableUnGrouped
 	}

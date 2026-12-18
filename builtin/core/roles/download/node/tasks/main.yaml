@@ -1,0 +1,9 @@
+---
+- name: Node artifacts | Download the selected binaries into the executor cache
+  delegate_to: localhost
+  loop: '{{ .node_downloads | toJson }}'
+  when: printf "%s/%s" .binary_dir .item.path | fileExists | not
+  http_get_file:
+    url: '{{ tpl (index .download.artifact_url .item.artifact) .item }}'
+    dest: '{{ .binary_dir }}/{{ .item.path }}'
+    timeout: '{{ .download.timeout }}'

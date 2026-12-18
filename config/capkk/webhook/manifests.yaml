@@ -8,6 +8,26 @@ webhooks:
   - v1
   clientConfig:
     service:
+      name: capkk-webhook-service
+      namespace: capkk-system
+      path: /mutate-infrastructure-cluster-x-k8s-io-v1beta1-kkcluster
+  failurePolicy: Fail
+  name: default.kkcluster.infrastructure.cluster.x-k8s.io
+  rules:
+  - apiGroups:
+    - infrastructure.cluster.x-k8s.io
+    apiVersions:
+    - v1beta1
+    operations:
+    - CREATE
+    - UPDATE
+    resources:
+    - kkclusters
+  sideEffects: None
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
       name: kk-webhook-service
       namespace: capkk-system
       path: /mutate-kubekey-kubesphere-io-v1-playbook
@@ -24,23 +44,68 @@ webhooks:
     resources:
     - playbooks
   sideEffects: None
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: validate-capkk
+webhooks:
 - admissionReviewVersions:
   - v1
   clientConfig:
     service:
       name: capkk-webhook-service
       namespace: capkk-system
-      path: /mutate-infrastructure-cluster-x-k8s-io-v1beta1-kkcluster
+      path: /validate-kubekey-kubesphere-io-v1-playbook-status
   failurePolicy: Fail
-  name: default.kkcluster.infrastructure.cluster.x-k8s.io
+  name: status.playbook.capkk.kubesphere.io
   rules:
   - apiGroups:
-    - infrastructure.cluster.x-k8s.io
+    - kubekey.kubesphere.io
     apiVersions:
-    - v1beta1
+    - v1
+    operations:
+    - UPDATE
+    resources:
+    - playbooks/status
+  sideEffects: None
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: capkk-webhook-service
+      namespace: capkk-system
+      path: /validate-kubekey-kubesphere-io-v1-inventory
+  failurePolicy: Fail
+  name: validate.inventory.capkk.kubesphere.io
+  rules:
+  - apiGroups:
+    - kubekey.kubesphere.io
+    apiVersions:
+    - v1
     operations:
     - CREATE
     - UPDATE
     resources:
-    - kkclusters
+    - inventories
+  sideEffects: None
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: capkk-webhook-service
+      namespace: capkk-system
+      path: /validate-kubekey-kubesphere-io-v1-playbook
+  failurePolicy: Fail
+  name: validate.playbook.capkk.kubesphere.io
+  rules:
+  - apiGroups:
+    - kubekey.kubesphere.io
+    apiVersions:
+    - v1
+    operations:
+    - CREATE
+    - UPDATE
+    resources:
+    - playbooks
   sideEffects: None

@@ -1,0 +1,102 @@
+---
+- name: Validate the CAPKK component operation
+  hosts: [localhost]
+  gather_facts: false
+  pre_tasks:
+    - name: CAPKK component | Check operation identity and component name
+      assert:
+        that:
+          - has (.component_name | default "") (list "cni" "storage_class")
+          - not (empty .operation_id)
+          - not (empty .component_digest)
+        fail_msg: CAPKK requires component_name (cni or storage_class), operation_id and component_digest.
+
+    - name: CAPKK component | Check the dedicated workload kubeconfig path
+      assert:
+        that:
+          - isAbs (.component_kubeconfig | default "")
+          - fileExists .component_kubeconfig
+        fail_msg: CAPKK component_kubeconfig must be an absolute path to an existing workload kubeconfig file.
+
+    - name: CAPKK component | Validate the workload kubeconfig
+      command: |
+        set -e
+        kubeconfig='{{ .component_kubeconfig | replace "'" "'\"'\"'" }}'
+        if [ ! -f "$kubeconfig" ] || [ ! -r "$kubeconfig" ] || [ ! -s "$kubeconfig" ]; then
+          printf 'component_kubeconfig must be a readable, non-empty file\n' >&2
+          exit 1
+        fi
+        kubectl --kubeconfig "$kubeconfig" config view --minify -o json >/dev/null
+  roles:
+    - defaults/vars-only
+
+- name: Deploy the selected CAPKK cluster component
+  hosts: [localhost]
+  gather_facts: false
+  vars:
+    binary_dir: /capkk/kubekey
+    component_staging_dir: /tmp/kk-components
+    skip_node_binaries: true
+  pre_tasks:
+    - name: CAPKK component | Validate deployment settings
+      assert:
+        that:
+          - .skip_node_binaries
+          - isAbs .component_staging_dir
+        fail_msg: CAPKK components require skip_node_binaries and an absolute component_staging_dir.
+
+    - name: CAPKK component | Validate the selected CNI
+      when: eq .component_name "cni"
+      assert:
+        that: has .cni.type (list "calico" "cilium" "flannel")
+        fail_msg: CAPKK supports calico, cilium and flannel for cni.type.
+
+    - name: CAPKK component | Select a single storage provisioner
+      when: eq .component_name "storage_class"
+      assert:
+        that: >-
+          or (has (.component_provider | default "") (list "local" "nfs"))
+          (and (empty .component_provider) (ne .storage_class.local.enabled .storage_class.nfs.enabled))
+        fail_msg: CAPKK storage_class requires component_provider (local or nfs) or exactly one enabled provisioner.
+
+    - name: CAPKK component | Resolve the selected provider and chart version
+      set_fact:
+        selected_component_provider: >-
+          {{- if eq .component_name "cni" -}}
+            {{ .cni.type }}
+          {{- else -}}
+            {{ .component_provider | default (ternary "local" "nfs" .storage_class.local.enabled) }}
+          {{- end -}}
+        selected_component_version: >-
+          {{- if eq .component_name "cni" -}}
+            {{ index .cni (printf "%s_version" .cni.type) | default "" }}
+          {{- else if eq .selected_component_provider "local" -}}
+            {{ .storage_class.localpv_provisioner_version | default "" }}
+          {{- else -}}
+            {{ .storage_class.nfs_provisioner_version | default "" }}
+          {{- end -}}
+
+    - name: CAPKK component | Validate the effective chart version
+      assert:
+        that: regexMatch "^[v]?[0-9]+\\.[0-9]+\\.[0-9]+([-+][A-Za-z0-9.+-]+)?$" .selected_component_version
+        fail_msg: CAPKK requires a valid chart version for the selected component.
+
+  roles:
+    - role: cni/calico
+      when: and (eq .component_name "cni") (eq .selected_component_provider "calico")
+    - role: cni/cilium
+      when: and (eq .component_name "cni") (eq .selected_component_provider "cilium")
+    - role: cni/flannel
+      when: and (eq .component_name "cni") (eq .selected_component_provider "flannel")
+    - role: storageclass/local
+      when: and (eq .component_name "storage_class") (eq .selected_component_provider "local")
+    - role: storageclass/nfs
+      when: and (eq .component_name "storage_class") (eq .selected_component_provider "nfs")
+  post_tasks:
+    - name: CAPKK component | Report the deployed component
+      result: |
+        operationID: {{ .operation_id | toJson }}
+        component: {{ .component_name | toJson }}
+        version: {{ .selected_component_version | toJson }}
+        digest: {{ .component_digest | toJson }}
+        verified: true

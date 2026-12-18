@@ -1,0 +1,60 @@
+capkkControllerManager:
+  image:
+    repository: docker.io/kubespheredev/capkk-controller-manager
+    tag: "" # Defaults to Chart.appVersion.
+    pullPolicy: IfNotPresent
+  replicas: 1
+  resources:
+    requests:
+      cpu: 20m
+      memory: 100Mi
+    limits:
+      cpu: "1"
+      memory: 1024Mi
+  serviceAccount:
+    create: true
+    name: "" # Defaults to capkk-controller-manager.
+
+kkControllerManager:
+  image:
+    repository: docker.io/kubespheredev/kk-controller-manager
+    tag: "" # Defaults to Chart.appVersion.
+    pullPolicy: IfNotPresent
+  replicas: 1
+  resources:
+    requests:
+      cpu: 20m
+      memory: 100Mi
+    limits:
+      cpu: "1"
+      memory: 1024Mi
+  serviceAccount:
+    create: true
+    name: "" # Defaults to kk-controller-manager.
+
+executor:
+  image:
+    repository: docker.io/kubespheredev/kk-executor
+    tag: "" # Defaults to Chart.appVersion.
+  pullPolicy: IfNotPresent
+  verbose: "0"
+
+capkkConfig:
+  projectDir: /capkk/project/
+  binaryDir: /capkk/kubekey/
+  workDir: /kubekey/
+  cloudConfigPath: /capkk/cloud/cloud-config
+  kubeconfigPath: /capkk/cloud/kubeconfig
+  defaultsDir: /etc/capkk/defaults
+
+# Map of filenames (v<major>.<minor>.yaml or defaults.yaml) to complete KubeKey Config YAML.
+defaultsOverrides: {}
+
+rbac:
+  create: true
+
+webhook:
+  certManager:
+    enabled: true
+  secretName: capkk-webhook-service-cert
+  caBundle: "" # Base64-encoded PEM CA when an external issuer supplies the TLS Secret.
