@@ -544,7 +544,7 @@ download:
     # ========== image registry: harbor ==========
     # harbor image tag
 {{- if .download.image_registry.type | has "harbor" }}
-    harbor_version: ["v2.10.2"]
+    harbor_version: ["v2.15.5"]
 {{- else }}
     harbor_version: []
 {{- end }}
