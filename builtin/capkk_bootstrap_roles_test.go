@@ -1,6 +1,6 @@
 //go:build builtin
 
-package core_test
+package builtin_test
 
 import (
 	"archive/tar"
@@ -22,7 +22,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/yaml"
 
-	"github.com/kubesphere/kubekey/v4/builtin/core"
+	"github.com/kubesphere/kubekey/v4/builtin"
 	_const "github.com/kubesphere/kubekey/v4/pkg/const"
 	"github.com/kubesphere/kubekey/v4/pkg/converter/tmpl"
 	"github.com/kubesphere/kubekey/v4/pkg/executor"
@@ -65,7 +65,6 @@ func TestCAPKKBootstrapUsesCoreRoles(t *testing.T) {
 	var visitRole func(kkprojectv1.Role)
 	visitRole = func(role kkprojectv1.Role) {
 		roles = append(roles, role.Role)
-		require.NoDirExists(t, filepath.Join("..", "capkk", "roles", role.Role))
 		require.DirExists(t, filepath.Join("roles", role.Role))
 		for _, dep := range role.RoleDependency {
 			visitRole(dep)
@@ -155,7 +154,7 @@ func TestCAPKKBootstrapUsesCoreRoles(t *testing.T) {
 }
 
 func TestCAPKKSharedKubeletTemplate(t *testing.T) {
-	raw, err := core.BuiltinPlaybook.ReadFile(preKubernetes + "/templates/kubelet/kubelet.env")
+	raw, err := builtin.BuiltinPlaybook.ReadFile(preKubernetes + "/templates/kubelet/kubelet.env")
 	require.NoError(t, err)
 	for _, tc := range []struct {
 		cidrs  string
@@ -191,11 +190,11 @@ func TestCAPKKSharedKubeletTemplate(t *testing.T) {
 }
 
 func TestCAPKKSharedKubeVIPTemplates(t *testing.T) {
-	defaults, err := core.BuiltinPlaybook.ReadFile("roles/defaults/defaults/main/03-kubernetes.yaml")
+	defaults, err := builtin.BuiltinPlaybook.ReadFile("roles/defaults/defaults/main/03-kubernetes.yaml")
 	require.NoError(t, err)
 	for _, mode := range []string{"ARP", "BGP"} {
 		t.Run(mode, func(t *testing.T) {
-			raw, err := core.BuiltinPlaybook.ReadFile(preKubernetes + "/templates/kubevip/kubevip." + mode)
+			raw, err := builtin.BuiltinPlaybook.ReadFile(preKubernetes + "/templates/kubevip/kubevip." + mode)
 			require.NoError(t, err)
 			for _, tc := range []struct {
 				useSuperAdmin any
@@ -339,7 +338,7 @@ esac
 }
 
 func TestCAPKKKubeletLauncherDeduplicatesProviderID(t *testing.T) {
-	raw, err := core.BuiltinPlaybook.ReadFile(preKubernetes + "/files/kubelet-with-provider-id.sh")
+	raw, err := builtin.BuiltinPlaybook.ReadFile(preKubernetes + "/files/kubelet-with-provider-id.sh")
 	require.NoError(t, err)
 	launcher := strings.Replace(string(raw), "/usr/local/bin/kubelet", "/usr/bin/printf '%s\\n'", 1)
 	prefix := []string{"-c", launcher, "kubelet-with-provider-id", "--provider-id=kk://demo/node1"}

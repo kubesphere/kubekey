@@ -37,7 +37,7 @@ import (
 
 	kkcorev1 "github.com/kubesphere/kubekey/api/core/v1"
 
-	"github.com/kubesphere/kubekey/v4/builtin/core"
+	kubebuiltin "github.com/kubesphere/kubekey/v4/builtin"
 	"github.com/kubesphere/kubekey/v4/cmd/kk/app/options/builtin"
 )
 
@@ -138,7 +138,7 @@ func runClusterUpgrade(ctx context.Context, o *builtin.UpgradeClusterOptions, ba
 	if targetVer == "" {
 		return errors.New("target kubernetes version is empty; set --with-kubernetes or kubernetes.kube_version in config")
 	}
-	targetMinor, err := core.MinorOfVersion(targetVer)
+	targetMinor, err := kubebuiltin.MinorOfVersion(targetVer)
 	if err != nil {
 		return err
 	}
@@ -180,11 +180,11 @@ func runClusterUpgrade(ctx context.Context, o *builtin.UpgradeClusterOptions, ba
 		return o.Run(ctx, base)
 	}
 
-	path, err := core.EffectiveKubeUpgradePath(o.Config.Value())
+	path, err := kubebuiltin.EffectiveKubeUpgradePath(o.Config.Value())
 	if err != nil {
 		return err
 	}
-	steps, err := core.ComputeUpgradeSteps(currentMinor, targetMinor, targetVer, path)
+	steps, err := kubebuiltin.ComputeUpgradeSteps(currentMinor, targetMinor, targetVer, path)
 	if err != nil {
 		return err
 	}
@@ -193,7 +193,7 @@ func runClusterUpgrade(ctx context.Context, o *builtin.UpgradeClusterOptions, ba
 	// intermediate hop requires: component upgrades are monotonic and cannot be
 	// rolled back, so a downgrade across the auto-step path would fail at the
 	// final hop.
-	if err := core.ValidateTerminalVersions(core.BuiltinPlaybook, o.Config.Value(), steps); err != nil {
+	if err := kubebuiltin.ValidateTerminalVersions(kubebuiltin.BuiltinPlaybook, o.Config.Value(), steps); err != nil {
 		return err
 	}
 
@@ -208,7 +208,7 @@ func runClusterUpgrade(ctx context.Context, o *builtin.UpgradeClusterOptions, ba
 		// avoids the old bug where reusing the terminal config on the first hop
 		// jumped etcd (and other components) straight to their terminal values.
 		isFinalHop := i == len(steps)-1
-		stepCfg, err := core.BuildUpgradeStepConfig(core.BuiltinPlaybook, o.Config.Value(), step, isFinalHop)
+		stepCfg, err := kubebuiltin.BuildUpgradeStepConfig(kubebuiltin.BuiltinPlaybook, o.Config.Value(), step, isFinalHop)
 		if err != nil {
 			return errors.Wrapf(err, "build step %d/%d config (-> %s)", i+1, len(steps), step)
 		}
@@ -294,7 +294,7 @@ func nodesAtTarget(cs kubernetes.Interface, targetVer string) (bool, error) {
 		if kv == "" {
 			return false, nil
 		}
-		if core.CompareVersionNumbers(kv, targetVer) < 0 {
+		if kubebuiltin.CompareVersionNumbers(kv, targetVer) < 0 {
 			return false, nil
 		}
 	}

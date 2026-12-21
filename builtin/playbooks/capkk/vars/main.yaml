@@ -41,3 +41,8 @@ capkk_binary_dir: /capkk/kubekey
 capkk_offline: false
 # Additional exact image references used by CABPK's kubeadm configuration.
 capkk_offline_images: []
+
+# Cluster component playbooks install charts from this staging directory.
+component_staging_dir: /tmp/kk-components
+# Cluster components only operate on the workload cluster; node binaries stay untouched.
+skip_node_binaries: true

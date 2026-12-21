@@ -610,7 +610,7 @@ func checkMetadata(t *testing.T) {
 }
 
 func checkProjectSources(t *testing.T) {
-	for _, dir := range []string{"pkg/controllers/infrastructure/versions", "builtin/capkk/roles"} {
+	for _, dir := range []string{"pkg/controllers/infrastructure/versions", "builtin/capkk", "builtin/roles/capkk", "builtin/playbooks/capkk/roles"} {
 		if _, err := os.Lstat(filepath.Join(repoRoot, dir)); os.IsNotExist(err) {
 			continue
 		} else if err != nil {
@@ -621,11 +621,11 @@ func checkProjectSources(t *testing.T) {
 		}
 	}
 	want := []string{
-		"playbooks/add_node.yaml", "playbooks/cluster_components.yaml", "playbooks/delete_node.yaml",
-		"playbooks/host_check.yaml", "playbooks/vars/main.yaml",
+		"add_node.yaml", "cluster_components.yaml", "delete_node.yaml",
+		"host_check.yaml", "vars/main.yaml",
 	}
-	if files := projectFiles(t, "builtin/capkk"); !slices.Equal(files, want) {
-		t.Errorf("builtin/capkk: found %v, want %v", files, want)
+	if files := projectFiles(t, "builtin/playbooks/capkk"); !slices.Equal(files, want) {
+		t.Errorf("builtin/playbooks/capkk: found %v, want %v", files, want)
 	}
 }
 

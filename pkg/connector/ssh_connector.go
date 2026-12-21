@@ -39,11 +39,6 @@ import (
 	"github.com/kubesphere/kubekey/v4/pkg/variable"
 )
 
-const (
-	defaultSSHPort = 22
-	defaultSSHUser = "root"
-)
-
 var _ Connector = &sshConnector{}
 var _ GatherFacts = &sshConnector{}
 
@@ -57,14 +52,14 @@ func newSSHConnector(workdir, host string, hostVars map[string]any) *sshConnecto
 	// get port in connector variable. if empty, set default port: 22.
 	portParam, err := variable.IntVar(nil, hostVars, _const.VariableConnector, _const.VariableConnectorPort)
 	if err != nil {
-		klog.V(4).InfoS("connector port is empty, using default", "port", defaultSSHPort)
-		portParam = ptr.To(defaultSSHPort)
+		klog.V(4).InfoS("connector port is empty, using default", "port", _const.DefaultSSHPort)
+		portParam = ptr.To(_const.DefaultSSHPort)
 	}
 	// get user in connector variable. if empty, set default user: root.
 	userParam, err := variable.StringVar(nil, hostVars, _const.VariableConnector, _const.VariableConnectorUser)
 	if err != nil {
-		klog.V(4).InfoS("connector user is empty, using default", "user", defaultSSHUser)
-		userParam = defaultSSHUser
+		klog.V(4).InfoS("connector user is empty, using default", "user", _const.DefaultSSHUser)
+		userParam = _const.DefaultSSHUser
 	}
 	// get password in connector variable. if empty, should connector by private key.
 	passwdParam, err := variable.StringVar(nil, hostVars, _const.VariableConnector, _const.VariableConnectorPassword)

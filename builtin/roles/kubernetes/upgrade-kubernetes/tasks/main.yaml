@@ -216,7 +216,7 @@
     [ -r "$KC" ] || KC="$HOME/.kube/config"
     K=/usr/local/bin/kubectl
     # In the auto-step flow every hop pins .dns.coredns.image.tag to the CURRENT minor's
-    # tag (see the upgradeVersionFieldPaths allow-list in builtin/core/upgrade_path.go), so
+    # tag (see the upgradeVersionFieldPaths allow-list in builtin/upgrade_path.go), so
     # we align straight to it and no longer query `kubeadm config images list`. The registry
     # PREFIX of the running image is kept; only the `:tag` is replaced, so mirrored /
     # offline registries keep working.

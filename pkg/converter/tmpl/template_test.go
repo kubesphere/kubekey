@@ -108,8 +108,8 @@ func TestKubeVipTemplatesRenderDefaults(t *testing.T) {
 		name string
 		path string
 	}{
-		{name: "ARP", path: "../../../builtin/core/roles/kubernetes/pre-kubernetes/templates/kubevip/kubevip.ARP"},
-		{name: "BGP", path: "../../../builtin/core/roles/kubernetes/pre-kubernetes/templates/kubevip/kubevip.BGP"},
+		{name: "ARP", path: "../../../builtin/roles/kubernetes/pre-kubernetes/templates/kubevip/kubevip.ARP"},
+		{name: "BGP", path: "../../../builtin/roles/kubernetes/pre-kubernetes/templates/kubevip/kubevip.BGP"},
 	}
 
 	for _, tc := range testcases {
@@ -131,14 +131,14 @@ func TestKubeVipTemplatesRenderDefaults(t *testing.T) {
 	}
 
 	t.Run("ARP mode-specific env is fixed in the template", func(t *testing.T) {
-		pod := renderKubeVipTemplate(t, "../../../builtin/core/roles/kubernetes/pre-kubernetes/templates/kubevip/kubevip.ARP", kubeVipVariable())
+		pod := renderKubeVipTemplate(t, "../../../builtin/roles/kubernetes/pre-kubernetes/templates/kubevip/kubevip.ARP", kubeVipVariable())
 
 		assert.Equal(t, "true", envValue(t, pod, "vip_leaderelection"))
 		assert.Equal(t, "5", envValue(t, pod, "vip_leaseduration"))
 	})
 
 	t.Run("BGP mode-specific env is fixed in the template", func(t *testing.T) {
-		pod := renderKubeVipTemplate(t, "../../../builtin/core/roles/kubernetes/pre-kubernetes/templates/kubevip/kubevip.BGP", kubeVipVariable())
+		pod := renderKubeVipTemplate(t, "../../../builtin/roles/kubernetes/pre-kubernetes/templates/kubevip/kubevip.BGP", kubeVipVariable())
 
 		assert.Equal(t, "true", envValue(t, pod, "bgp_enable"))
 		assert.Equal(t, "65000", envValue(t, pod, "bgp_as"))
@@ -154,7 +154,7 @@ func TestKubeVipTemplatesRenderDefaults(t *testing.T) {
 func downloadArtifactURLTemplate(t *testing.T, key string) (tmplStr string, cnHost any) {
 	t.Helper()
 
-	raw, err := os.ReadFile("../../../builtin/core/roles/defaults/defaults/main/10-download.yaml")
+	raw, err := os.ReadFile("../../../builtin/roles/defaults/defaults/main/10-download.yaml")
 	assert.NoError(t, err)
 
 	var defaults map[string]any
@@ -250,7 +250,7 @@ func TestContainerdArtifactURLStaticBinary(t *testing.T) {
 }
 
 func TestFlannelValuesUseConfiguredCNIRegistry(t *testing.T) {
-	raw, err := os.ReadFile("../../../builtin/core/roles/cni/flannel/templates/values.yaml")
+	raw, err := os.ReadFile("../../../builtin/roles/cni/flannel/templates/values.yaml")
 	require.NoError(t, err)
 
 	// The Flannel chart renamed the CNI plugin image field in v0.28.3.

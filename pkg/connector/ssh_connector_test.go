@@ -144,8 +144,8 @@ func TestNewSSHConnector_DefaultParameters(t *testing.T) {
 			name:         "all defaults",
 			hostVars:     map[string]any{},
 			expectedHost: "test-host",
-			expectedPort: defaultSSHPort,
-			expectedUser: defaultSSHUser,
+			expectedPort: _const.DefaultSSHPort,
+			expectedUser: _const.DefaultSSHUser,
 		},
 		{
 			name: "custom host, port, user",

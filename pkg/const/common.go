@@ -56,6 +56,15 @@ const ( // === From Global Parameter ===
 	VariableGatherFactsCache = "fact_caching"
 )
 
+const (
+	// DefaultSSHConnectorType is the connector type for SSH connections.
+	DefaultSSHConnectorType = "ssh"
+	// DefaultSSHUser is the default SSH login user.
+	DefaultSSHUser = "root"
+	// DefaultSSHPort is the default SSH port.
+	DefaultSSHPort = 22
+)
+
 const ( // === From system generate ===
 	// VariableInventoryName the value which defined in inventory.spec.host.
 	VariableInventoryName = "inventory_hostname"
@@ -112,6 +121,10 @@ const ( // === From CAPKK base on GetCAPKKProject() ===
 	CAPKKCloudConfigPath = "/capkk/cloud/cloud-config"
 	// CAPKKCloudKubeConfigPath is the cloud-config path.
 	CAPKKCloudKubeConfigPath = "/capkk/cloud/kubeconfig"
+	// CAPKKSSHSecretMountDir is the root directory for read-only SSH Secret mounts.
+	CAPKKSSHSecretMountDir = "/capkk/ssh"
+	// CAPKKLegacySSHDir is the legacy file-based SSH credential directory.
+	CAPKKLegacySSHDir = "/root/.ssh"
 	// CAPKKPlaybookHostCheck is the playbook for host check.
 	CAPKKPlaybookHostCheck = "playbooks/host_check.yaml"
 	// CAPKKPlaybookAddNode is the playbook for add node.

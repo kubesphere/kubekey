@@ -6,7 +6,7 @@ import (
 
 // singleMinorGuard is the `that` assertion expression used by the
 // "Kubernetes | Allow only a single-minor upgrade per invocation" task in
-// builtin/core/roles/precheck/kubernetes/tasks/main.yaml. It is kept in sync
+// builtin/roles/precheck/kubernetes/tasks/main.yaml. It is kept in sync
 // with that playbook: any change to the guard must be mirrored here.
 //
 // The running version is the locally-installed kubelet version

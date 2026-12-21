@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package core_test
+package builtin_test
 
 import (
 	"io/fs"
@@ -29,7 +29,7 @@ import (
 	"github.com/kubesphere/kubekey/v4/pkg/project"
 )
 
-const capkkAssemblyScript = "../../hack/assemble-capkk-project.sh"
+const capkkAssemblyScript = "../hack/assemble-capkk-project.sh"
 
 func assembleCAPKK(t *testing.T) string {
 	t.Helper()
@@ -69,7 +69,7 @@ func TestAssembledCAPKKProject(t *testing.T) {
 		"roles/uninstall/kubernetes/tasks/network.yaml",
 		"roles/uninstall/kubernetes/local/tasks/main.yaml",
 	} {
-		want, err := os.ReadFile(filepath.Join("../core", rel))
+		want, err := os.ReadFile(rel)
 		require.NoError(t, err)
 		got, err := os.ReadFile(filepath.Join(volume, rel))
 		require.NoError(t, err)
@@ -77,40 +77,11 @@ func TestAssembledCAPKKProject(t *testing.T) {
 	}
 }
 
-func TestCAPKKAssemblyRejectsConflicts(t *testing.T) {
-	script, err := os.ReadFile(capkkAssemblyScript)
-	require.NoError(t, err)
-	const role = "roles/capkk/install/kubernetes/tasks/main.yaml"
-	for _, tc := range []struct {
-		name, conflict, want string
-	}{
-		{"matching file", "builtin/core/" + role, "Project file collision: " + role},
-		{"file blocks directory", "builtin/core/roles/capkk/install", "Project file collision: roles/capkk/install"},
-		{"legacy top-level role", "builtin/capkk/roles/install/tasks/main.yaml", "Unexpected CAPKK role entry: roles/install"},
-		{"hidden top-level file", "builtin/capkk/roles/.unexpected", "Unexpected CAPKK role entry: roles/.unexpected"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			repo := t.TempDir()
-			require.NoError(t, os.MkdirAll(filepath.Join(repo, "builtin/core/roles"), 0o755))
-			for path, content := range map[string][]byte{
-				"hack/assemble-capkk-project.sh":        script,
-				"builtin/capkk/playbooks/add_node.yaml": []byte("[]\n"),
-				"builtin/capkk/" + role:                 []byte("[]\n"),
-				tc.conflict:                             []byte("conflict\n"),
-			} {
-				file := filepath.Join(repo, path)
-				require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o755))
-				require.NoError(t, os.WriteFile(file, content, 0o600))
-			}
-			scriptPath := filepath.Join(repo, "hack/assemble-capkk-project.sh")
-			dest := filepath.Join(repo, "project")
-			out, err := exec.CommandContext(t.Context(), "sh", scriptPath, dest).CombinedOutput()
-			require.Error(t, err)
-			require.Contains(t, string(out), tc.want)
-			require.NoFileExists(t, dest)
-			require.NoDirExists(t, dest)
-		})
-	}
+func TestCAPKKAssemblyHasNoPrivateRoles(t *testing.T) {
+	require.NoDirExists(t, filepath.Join("roles", "capkk"))
+	require.NoDirExists(t, filepath.Join("playbooks", "capkk", "roles"))
+	volume := assembleCAPKK(t)
+	require.NoDirExists(t, filepath.Join(volume, "roles", "capkk"))
 }
 
 func TestIncompleteCAPKKProjectVolumeFailsToLoad(t *testing.T) {

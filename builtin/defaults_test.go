@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package core_test
+package builtin_test
 
 import (
 	"testing"
@@ -22,7 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"sigs.k8s.io/yaml"
 
-	"github.com/kubesphere/kubekey/v4/builtin/core"
+	"github.com/kubesphere/kubekey/v4/builtin"
 )
 
 func TestMinorVersionKey(t *testing.T) {
@@ -34,7 +34,7 @@ func TestMinorVersionKey(t *testing.T) {
 		"v2.100.7":            "v2.100",
 	} {
 		t.Run(input, func(t *testing.T) {
-			key, err := core.MinorVersionKey(input)
+			key, err := builtin.MinorVersionKey(input)
 			require.NoError(t, err)
 			require.Equal(t, want, key)
 		})
@@ -44,7 +44,7 @@ func TestMinorVersionKey(t *testing.T) {
 func TestRenderDefaultConfig(t *testing.T) {
 	for version, helm := range map[string]string{"v1.23.15": "v3.8.2", "v1.37.0": "v3.18.5", "v1.37.0-rc.1+custom": "v3.18.5"} {
 		t.Run(version, func(t *testing.T) {
-			data, err := core.RenderDefaultConfig(version)
+			data, err := builtin.RenderDefaultConfig(version)
 			require.NoError(t, err)
 			var cfg struct {
 				Kind string
@@ -64,16 +64,16 @@ func TestRenderDefaultConfig(t *testing.T) {
 
 	for _, version := range []string{"", "v1", "abc", "v1.37", "v1.37.patch", "v1.037.0"} {
 		t.Run("malformed="+version, func(t *testing.T) {
-			_, err := core.MinorVersionKey(version)
+			_, err := builtin.MinorVersionKey(version)
 			require.ErrorContains(t, err, "invalid Kubernetes version")
-			_, err = core.RenderDefaultConfig(version)
+			_, err = builtin.RenderDefaultConfig(version)
 			require.ErrorContains(t, err, "invalid Kubernetes version")
 		})
 	}
 
 	for _, version := range []string{"v1.9.0", "v1.10.0"} {
 		t.Run("unsupported="+version, func(t *testing.T) {
-			_, err := core.RenderDefaultConfig(version)
+			_, err := builtin.RenderDefaultConfig(version)
 			require.ErrorContains(t, err, "unsupported Kubernetes version")
 			require.ErrorContains(t, err, version)
 		})

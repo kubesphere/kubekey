@@ -184,7 +184,7 @@ func (f *fakeVariable) Get(_ variable.GetFunc) (any, error) { return f.vars, nil
 func (f *fakeVariable) Merge(_ variable.MergeFunc) error    { return nil }
 
 // TestGenCertSANLeakAcrossTasks reproduces the generation sequence performed by
-// builtin/core/roles/certs/init: a task that declares sans is followed by a task that declares
+// builtin/roles/certs/init: a task that declares sans is followed by a task that declares
 // none. The certificate produced by the second task must not carry the sans of the first one.
 func TestGenCertSANLeakAcrossTasks(t *testing.T) {
 	// Restore the package level baseline as it is on a fresh process start.

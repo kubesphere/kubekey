@@ -19,7 +19,7 @@ limitations under the License.
 
 // Package core_test. The dual-stack work made precheck reject configurations it
 // used to accept, so this test replays the real
-// builtin/core/roles/precheck/network/tasks/main.yaml — every "when" and every
+// builtin/roles/precheck/network/tasks/main.yaml — every "when" and every
 // "that", in file order, evaluated through the same path the assert module uses
 // (kkprojectv1.ParseTmplSyntax + tmpl.ParseBool) — against a set of inventories.
 //
@@ -39,7 +39,7 @@ import (
 
 	kkprojectv1 "github.com/kubesphere/kubekey/api/project/v1"
 
-	core "github.com/kubesphere/kubekey/v4/builtin/core"
+	builtin "github.com/kubesphere/kubekey/v4/builtin"
 	"github.com/kubesphere/kubekey/v4/pkg/converter/tmpl"
 )
 
@@ -59,7 +59,7 @@ type precheckCheck struct {
 func loadPrecheckChecks(t *testing.T) []precheckCheck {
 	t.Helper()
 
-	raw, err := core.BuiltinPlaybook.ReadFile(precheckNetworkTasks)
+	raw, err := builtin.BuiltinPlaybook.ReadFile(precheckNetworkTasks)
 	require.NoError(t, err, "read %s", precheckNetworkTasks)
 
 	var tasks []map[string]any

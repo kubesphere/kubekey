@@ -219,7 +219,7 @@ func (p *clusterScope) getVolumeMounts(_ context.Context, forOperation ...execut
 		}
 		dir := converter.CAPKKHostSecretMountDir(m.ssh.Name)
 		if m.legacySSH {
-			dir = "/root/.ssh"
+			dir = _const.CAPKKLegacySSHDir
 		}
 		if key := m.ssh.PrivateKeyKey; key != "" {
 			addSecret("ssh", dir, m.ssh.Name, []corev1.KeyToPath{{Key: key, Path: key}})

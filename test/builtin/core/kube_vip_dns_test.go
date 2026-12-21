@@ -35,7 +35,7 @@ import (
 
 	kkprojectv1 "github.com/kubesphere/kubekey/api/project/v1"
 
-	core "github.com/kubesphere/kubekey/v4/builtin/core"
+	builtin "github.com/kubesphere/kubekey/v4/builtin"
 	"github.com/kubesphere/kubekey/v4/pkg/converter/tmpl"
 )
 
@@ -52,7 +52,7 @@ const (
 func loadEndpointResetWhens(t *testing.T, file string) map[string][]string {
 	t.Helper()
 
-	raw, err := core.BuiltinPlaybook.ReadFile(file)
+	raw, err := builtin.BuiltinPlaybook.ReadFile(file)
 	require.NoError(t, err, "read %s", file)
 
 	var tasks []map[string]any
