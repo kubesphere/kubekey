@@ -57,7 +57,7 @@ apiServer:
     request-timeout: 120s
     service-account-lookup: "true"
     tls-min-version: VersionTLS12
-    tls-cipher-suites: TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305
+    tls-cipher-suites: {{ .security.tls_cipher_suites }}
 {{- end }}
 {{- if .audit }}
     audit-log-format: json
@@ -120,6 +120,7 @@ controllerManager:
     profiling: "false"
     terminated-pod-gc-threshold: "50"
     use-service-account-credentials: "true"
+    tls-cipher-suites: {{ .security.tls_cipher_suites }}
 {{- else }}
   {{- if $internalIPv4 | empty | not }}
     bind-address: 0.0.0.0
@@ -144,6 +145,7 @@ scheduler:
     bind-address: ::1
   {{- end }}
     profiling: "false"
+    tls-cipher-suites: {{ .security.tls_cipher_suites }}
 {{- else }}
   {{- if $internalIPv4 | empty | not }}
     bind-address: 0.0.0.0
@@ -223,9 +225,9 @@ eventRecordQPS: 1
 streamingConnectionIdleTimeout: 5m
 makeIPTablesUtilChains: true
 tlsCipherSuites:
-  - TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
-  - TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
-  - TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305
+{{- range .security.tls_cipher_suites | splitList "," }}
+  - {{ . }}
+{{- end }}
 {{- end }}
 {{- if .kubernetes.kubelet.feature_gates | empty | not }}
 featureGates:
