@@ -76,7 +76,7 @@ apiServer:
     - name: tls-min-version
       value: VersionTLS12
     - name: tls-cipher-suites
-      value: TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305
+      value: {{ .security.tls_cipher_suites }}
 {{- end }}
 {{- if .audit }}
     - name: audit-log-format
@@ -151,6 +151,8 @@ controllerManager:
       value: "50"
     - name: use-service-account-credentials
       value: "true"
+    - name: tls-cipher-suites
+      value: {{ .security.tls_cipher_suites }}
 {{- else }}
   {{- if $internalIPv4 | empty | not }}
     - name: bind-address
@@ -180,6 +182,8 @@ scheduler:
   {{- end }}
     - name: profiling
       value: "false"
+    - name: tls-cipher-suites
+      value: {{ .security.tls_cipher_suites }}
 {{- else }}
   {{- if $internalIPv4 | empty | not }}
     - name: bind-address
@@ -263,9 +267,9 @@ eventRecordQPS: 1
 streamingConnectionIdleTimeout: 5m
 makeIPTablesUtilChains: true
 tlsCipherSuites:
-  - TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
-  - TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
-  - TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305
+{{- range .security.tls_cipher_suites | splitList "," }}
+  - {{ . }}
+{{- end }}
 {{- end }}
 {{- if .kubernetes.kubelet.feature_gates | empty | not }}
 featureGates:

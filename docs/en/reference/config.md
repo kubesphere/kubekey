@@ -43,6 +43,12 @@ zone: ""
 #   kernel.panic_on_oops = 1    treat kernel oops as panic and trigger a reboot to prevent running in a broken state
 security_enhancement: false
 
+# TLS cipher suites shared by kube-apiserver, kube-controller-manager, kube-scheduler,
+# kubelet and etcd when security_enhancement is enabled (comma-separated list).
+# Override this field to customize cipher suites cluster-wide.
+security:
+  tls_cipher_suites: TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+
 # Enable Kubernetes audit logs
 # Audit logs record and track critical operations within the cluster, helping administrators monitor security events, troubleshoot issues, and meet compliance requirements (e.g., SOC2, ISO 27001)
 audit: false
@@ -85,7 +91,8 @@ image_manifests: []
 | `tmp_dir` | Directory for temporary files during installation. |
 | `transform_architectures` | Machine architecture name standardization mapping, used to unify `amd64`/`x86_64`, `arm64`/`aarch64`, etc. |
 | `zone` | Region setting. Set to `"cn"` to prioritize domestic download acceleration sources. |
-| `security_enhancement` | Whether to enable cluster enhanced security features. When enabled, `kernel.panic = 10` and `kernel.panic_on_oops = 1` are applied during node initialization so that nodes automatically reboot after a kernel panic/oops instead of hanging. |
+| `security_enhancement` | Whether to enable cluster enhanced security features. When enabled, `kernel.panic = 10` and `kernel.panic_on_oops = 1` are applied during node initialization so that nodes automatically reboot after a kernel panic/oops instead of hanging; `security.tls_cipher_suites` is also applied to kube-apiserver, kube-controller-manager, kube-scheduler, kubelet and etcd. |
+| `security.tls_cipher_suites` | Comma-separated TLS cipher suites shared by the components above when `security_enhancement` is enabled. Defaults to four suites covering AES-256-GCM-SHA384 and AES-128-GCM-SHA256; overriding it customizes all components at once. |
 | `audit` | Whether to enable Kubernetes audit logging. |
 | `delete` | Resource cleanup switches when removing nodes. Includes `cri`, `etcd`, `dns`, `image_registry`, `data`. |
 | `image_manifests` | Custom container image list for synchronizing to a private image registry. |

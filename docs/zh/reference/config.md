@@ -41,6 +41,12 @@ zone: ""
 #   kernel.panic_on_oops = 1    内核 oops 视为 panic 触发重启，防止节点在异常状态继续运行
 security_enhancement: false
 
+# 启用 security_enhancement 时，kube-apiserver、kube-controller-manager、kube-scheduler、
+# kubelet 与 etcd 统一使用的 TLS 加密套件（逗号分隔列表）。
+# 修改此字段即可集群级自定义加密套件，无需改动各组件参数。
+security:
+  tls_cipher_suites: TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+
 # 启用 Kubernetes 审计日志
 # 审计日志记录并跟踪集群内的关键操作，帮助管理员监控安全事件、排查问题并满足合规要求（如 SOC2、ISO 27001）
 audit: false
@@ -83,7 +89,8 @@ image_manifests: []
 | `tmp_dir` | 安装过程中存放临时文件的目录。 |
 | `transform_architectures` | 机器架构名称标准化映射，用于统一 `amd64`/`x86_64`、`arm64`/`aarch64` 等。 |
 | `zone` | 区域设置，设置为 `"cn"` 时可优先使用国内下载加速源。 |
-| `security_enhancement` | 是否启用集群增强安全特性。启用后在节点初始化阶段额外设置 `kernel.panic = 10`、`kernel.panic_on_oops = 1`，使节点在内核 panic/oops 后自动重启，避免卡死。 |
+| `security_enhancement` | 是否启用集群增强安全特性。启用后在节点初始化阶段额外设置 `kernel.panic = 10`、`kernel.panic_on_oops = 1`，使节点在内核 panic/oops 后自动重启，避免卡死；同时为 kube-apiserver、kube-controller-manager、kube-scheduler、kubelet 与 etcd 设置 `security.tls_cipher_suites`。 |
+| `security.tls_cipher_suites` | 启用 `security_enhancement` 时上述组件统一使用的 TLS 加密套件，逗号分隔字符串。默认值包含 AES-256-GCM-SHA384 与 AES-128-GCM-SHA256 四个套件；自定义时覆盖全部组件。 |
 | `audit` | 是否启用 Kubernetes 审计日志功能。 |
 | `delete` | 节点删除时的各项资源清理开关。包含 `cri`、`etcd`、`dns`、`image_registry`、`data`。 |
 | `image_manifests` | 用于向私有镜像仓库同步的自定义容器镜像列表。 |

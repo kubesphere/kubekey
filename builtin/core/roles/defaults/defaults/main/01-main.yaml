@@ -33,6 +33,12 @@ zone: ""
 # Enable enhanced security features for stricter cluster security requirements.
 security_enhancement: false
 
+# TLS cipher suites applied to Kubernetes components and etcd when security_enhancement is enabled.
+# Comma-separated list shared by kube-apiserver, kube-controller-manager, kube-scheduler,
+# kubelet and etcd. Override this field to customize the cipher suites cluster-wide.
+security:
+  tls_cipher_suites: TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+
 # Enable Kubernetes audit logging.
 # Audit logs record and track critical operations within the cluster, helping administrators monitor security events, troubleshoot issues, and meet compliance requirements (e.g., SOC2, ISO 27001).
 audit: false
