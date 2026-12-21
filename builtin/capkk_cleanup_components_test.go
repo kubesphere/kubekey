@@ -16,7 +16,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package core_test
+package builtin_test
 
 import (
 	"encoding/json"
@@ -54,7 +54,7 @@ func loadCleanupComponentProject(t *testing.T, entry kkcorev1.Playbook) (project
 func TestCAPKKManagedCleanup(t *testing.T) {
 	volume := assembleCAPKK(t)
 	for _, dir := range []string{"uninstall", "install/cni", "install/storageclass"} {
-		for _, root := range []string{"../capkk", volume} {
+		for _, root := range []string{".", volume} {
 			require.NoDirExists(t, filepath.Join(root, "roles/capkk", dir))
 		}
 	}

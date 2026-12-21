@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/netip"
+	"path"
 	"strings"
 
 	"github.com/cockroachdb/errors"
@@ -31,12 +32,14 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
 	"sigs.k8s.io/yaml"
+
+	_const "github.com/kubesphere/kubekey/v4/pkg/const"
 )
 
 // CAPKKHostSecretMountDir is the directory for a read-only Secret volume that
 // projects the selected keys under their original names.
 func CAPKKHostSecretMountDir(secretName string) string {
-	return "/capkk/ssh/" + secretName
+	return path.Join(_const.CAPKKSSHSecretMountDir, secretName)
 }
 
 // NormalizeHostTarget returns the address and port that identify an exclusive
@@ -46,7 +49,7 @@ func NormalizeHostTarget(hostName, addr string, port int32) (string, int32, erro
 		return "", 0, errors.Errorf("invalid SSH port %d", port)
 	}
 	if port == 0 {
-		port = 22
+		port = _const.DefaultSSHPort
 	}
 	if addr == "" {
 		addr = hostName
@@ -86,10 +89,10 @@ func ComputeHostCheckDigest(in HostCheckDigestInput) (string, error) {
 		return "", err
 	}
 	if in.User == "" {
-		in.User = "root"
+		in.User = _const.DefaultSSHUser
 	}
 	if in.ConnectorType == "" {
-		in.ConnectorType = "ssh"
+		in.ConnectorType = _const.DefaultSSHConnectorType
 	}
 	// The typed fields above are authoritative for these connector settings.
 	opts := make(map[string]any, len(in.ConnectorOptions))

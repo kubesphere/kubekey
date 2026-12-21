@@ -43,7 +43,11 @@ kubekey/
 │   ├── web/                  # HTTP services
 │   ├── const/                # Constants, scheme, workdir helpers
 │   └── utils/                # Small utilities
-├── builtin/core/             # Embedded playbooks/roles (requires "builtin" tag)
+├── builtin/                  # Embedded defaults/roles + core playbooks (requires "builtin" tag)
+│   ├── playbooks/core/       # Core playbooks
+│   ├── playbooks/capkk/      # CAPKK playbooks (assembled into executor image)
+│   ├── roles/                # Shared roles (core + CAPKK)
+│   └── defaults/             # Version defaults and localhost inventory
 ├── plugins/                  # Optional community playbooks/roles
 ├── config/                   # Generated CRDs, Helm charts, Kustomize
 ├── docs/                     # Documentation
@@ -185,7 +189,7 @@ pkg/project/project.go:New(ctx, playbook, update)
     ├── if playbook address looks like git: newGitProject()
     │   └── go-git clone/pull into workdir
     ├── else if BuiltinsProjectAnnotation is set: builtinProjectFunc()
-    │   └── builtin/core.BuiltinPlaybook embed.FS
+    │   └── builtin.BuiltinPlaybook (flattened project FS)
     └── else: newLocalProject()
         └── os.DirFS(path)
 ```
@@ -540,7 +544,7 @@ NewAPIService()        # OpenAPI JSON
 
 ### 3.11 Built-in Kubernetes Install Flow
 
-High-level flow of `builtin/core/playbooks/create_cluster.yaml`:
+High-level flow of `builtin/playbooks/core/create_cluster.yaml`:
 
 ```text
  1. native/root role on all hosts
@@ -566,7 +570,7 @@ High-level flow of `builtin/core/playbooks/create_cluster.yaml`:
 11. hook/post_install.yaml
 ```
 
-Default variables are loaded from `builtin/core/defaults/` and merged before playbook execution.
+Default variables are loaded from `builtin/defaults/` and merged before playbook execution.
 
 ## 4. Universal Conventions
 

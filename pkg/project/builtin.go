@@ -26,7 +26,7 @@ import (
 	kkcorev1 "github.com/kubesphere/kubekey/api/core/v1"
 	kkprojectv1 "github.com/kubesphere/kubekey/api/project/v1"
 
-	"github.com/kubesphere/kubekey/v4/builtin/core"
+	"github.com/kubesphere/kubekey/v4/builtin"
 	"github.com/kubesphere/kubekey/v4/pkg/utils"
 )
 
@@ -41,7 +41,7 @@ func init() {
 		}
 
 		return &project{
-			FS:            core.BuiltinPlaybook,
+			FS:            builtin.BuiltinPlaybook,
 			basePlaybook:  playbook.Spec.Playbook,
 			Playbook:      &kkprojectv1.Playbook{},
 			config:        playbook.Spec.Config.Value(),

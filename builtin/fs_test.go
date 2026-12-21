@@ -17,7 +17,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package core_test
+package builtin_test
 
 import (
 	"io/fs"
@@ -28,19 +28,19 @@ import (
 
 	kkprojectv1 "github.com/kubesphere/kubekey/api/project/v1"
 
-	"github.com/kubesphere/kubekey/v4/builtin/core"
+	"github.com/kubesphere/kubekey/v4/builtin"
 	"github.com/kubesphere/kubekey/v4/pkg/modules"
 )
 
 func TestBuiltinTasksHaveNoUnknownFields(t *testing.T) {
-	err := fs.WalkDir(core.BuiltinPlaybook, "roles", func(path string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(builtin.BuiltinPlaybook, "roles", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if d.IsDir() || !strings.Contains(path, "/tasks/") || !strings.HasSuffix(path, ".yaml") {
 			return nil
 		}
-		data, err := fs.ReadFile(core.BuiltinPlaybook, path)
+		data, err := fs.ReadFile(builtin.BuiltinPlaybook, path)
 		if err != nil {
 			return err
 		}

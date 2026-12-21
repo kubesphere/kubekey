@@ -201,9 +201,8 @@ func (r *KKClusterReconciler) clusterComponentConfigs(ctx context.Context, scope
 	}
 	cfg, err := converter.ConvertAndMergeCAPKKConfig(converter.CAPKKConfigInput{
 		KubeVersion: version, ClusterName: scope.Name, Overrides: overrides, ComponentTemplates: templates,
-		// Shared config validation expects a node socket. Cluster components
-		// only consume the CNI, storage, and artifact settings.
-		PodCIDRs: pods, ServiceCIDRs: services, CRISocket: "unix:///run/containerd/containerd.sock",
+		// Cluster components only consume the CNI, storage, and artifact settings.
+		PodCIDRs: pods, ServiceCIDRs: services,
 	})
 	if err != nil {
 		return nil, err
@@ -454,15 +453,11 @@ func componentPlaybook(kk *capkkinfrav1beta1.KKCluster, component string, op cap
 	for k, v := range cfg.values {
 		values[k] = v
 	}
-	values["capkk_component"] = component
-	values["capkk_component_version"] = cfg.version
 	runtimeCfg := _const.LoadCAPKKRuntimeConfig()
-	values["capkk_workcluster_kubeconfig"] = path.Join(runtimeCfg.KubeconfigPath, componentKubeconfigKey)
-	values["capkk_helm_driver"] = "configmap"
 	values["component_name"] = component
 	values["operation_id"] = op.OperationID
 	values["component_digest"] = op.InputDigest
-	values["component_kubeconfig"] = values["capkk_workcluster_kubeconfig"]
+	values["component_kubeconfig"] = path.Join(runtimeCfg.KubeconfigPath, componentKubeconfigKey)
 	values[_const.Workdir] = runtimeCfg.WorkDir
 	values["binary_dir"], values["capkk_binary_dir"] = runtimeCfg.BinaryDir, runtimeCfg.BinaryDir
 	cfgData, err := json.Marshal(values)

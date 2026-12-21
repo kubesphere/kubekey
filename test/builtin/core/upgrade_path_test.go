@@ -17,7 +17,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// Package core_test holds L2 logic tests for the builtin/core upgrade-path
+// Package core_test holds L2 logic tests for the builtin upgrade-path
 // machinery. upgrade_path_test.go validates the Go-defined kube_upgrade_path
 // default (seeded into the config by MergeKubeUpgradePathDefaults) and the
 // auto-step splitting logic via the package's exported API.
@@ -31,12 +31,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	core "github.com/kubesphere/kubekey/v4/builtin/core"
+	builtin "github.com/kubesphere/kubekey/v4/builtin"
 )
 
 // defaultPath mirrors the Go CLI default (cmd/kk/app/options/builtin/upgrade.go ->
 // defaultKubeUpgradePath) used as the seed by MergeKubeUpgradePathDefaults.
-var defaultPath = core.KubeUpgradePath{
+var defaultPath = builtin.KubeUpgradePath{
 	23: "v1.23.17", 24: "v1.24.17", 25: "v1.25.16", 26: "v1.26.15",
 	27: "v1.27.16", 28: "v1.28.15", 29: "v1.29.15", 30: "v1.30.14",
 	31: "v1.31.14", 32: "v1.32.13", 33: "v1.33.13", 34: "v1.34.11",
@@ -51,8 +51,8 @@ var defaultPath = core.KubeUpgradePath{
 func TestMergeAndEffectiveKubeUpgradePath(t *testing.T) {
 	// 1. Empty config -> merge seeds the whole default path.
 	cfg := map[string]interface{}{}
-	require.NoError(t, core.MergeKubeUpgradePathDefaults(cfg, defaultPath))
-	eff, err := core.EffectiveKubeUpgradePath(cfg)
+	require.NoError(t, builtin.MergeKubeUpgradePathDefaults(cfg, defaultPath))
+	eff, err := builtin.EffectiveKubeUpgradePath(cfg)
 	require.NoError(t, err)
 	assert.Equal(t, "v1.24.17", eff[24], "v1.24 default should be seeded")
 	assert.Equal(t, "v1.34.11", eff[34], "v1.34 default should be seeded")
@@ -69,8 +69,8 @@ func TestMergeAndEffectiveKubeUpgradePath(t *testing.T) {
 			},
 		},
 	}
-	require.NoError(t, core.MergeKubeUpgradePathDefaults(over, defaultPath))
-	eff2, err := core.EffectiveKubeUpgradePath(over)
+	require.NoError(t, builtin.MergeKubeUpgradePathDefaults(over, defaultPath))
+	eff2, err := builtin.EffectiveKubeUpgradePath(over)
 	require.NoError(t, err)
 	assert.Equal(t, "v1.34.11", eff2[34], "unset minor should fall back to the default")
 	assert.Equal(t, "v1.24.99", eff2[24], "config override of v1.24 must win")
@@ -138,7 +138,7 @@ func TestComputeUpgradeSteps(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := core.ComputeUpgradeSteps(tt.currentMinor, tt.targetMinor, tt.requestedTarget, defaultPath)
+			got, err := builtin.ComputeUpgradeSteps(tt.currentMinor, tt.targetMinor, tt.requestedTarget, defaultPath)
 			if tt.wantErr {
 				assert.Error(t, err, "expected an error")
 				return
@@ -162,7 +162,7 @@ func TestMinorOfVersion(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.in, func(t *testing.T) {
-			got, err := core.MinorOfVersion(tt.in)
+			got, err := builtin.MinorOfVersion(tt.in)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 		})
@@ -234,10 +234,10 @@ func terminalCfg() map[string]interface{} {
 //     v3.5.15 for v1.28, not the terminal v3.6.5).
 //   - The FINAL hop (isFinal=true) keeps the terminal config's own version fields.
 func TestBuildUpgradeStepConfig(t *testing.T) {
-	vfs := core.BuiltinPlaybook
+	vfs := builtin.BuiltinPlaybook
 
 	t.Run("intermediate hop overlays version fields from embedded vars, keeps non-version", func(t *testing.T) {
-		got, err := core.BuildUpgradeStepConfig(vfs, terminalCfg(), "v1.28.15", false)
+		got, err := builtin.BuildUpgradeStepConfig(vfs, terminalCfg(), "v1.28.15", false)
 		require.NoError(t, err)
 
 		// kube_version forced to this hop.
@@ -274,7 +274,7 @@ func TestBuildUpgradeStepConfig(t *testing.T) {
 	})
 
 	t.Run("final hop keeps terminal version fields", func(t *testing.T) {
-		got, err := core.BuildUpgradeStepConfig(vfs, terminalCfg(), "v1.36.4", true)
+		got, err := builtin.BuildUpgradeStepConfig(vfs, terminalCfg(), "v1.36.4", true)
 		require.NoError(t, err)
 
 		v, _, _ := unstructured.NestedString(got, "kubernetes", "kube_version")
@@ -288,7 +288,7 @@ func TestBuildUpgradeStepConfig(t *testing.T) {
 	})
 
 	t.Run("overlay uses separate file and does not pull non-version keys", func(t *testing.T) {
-		ov, err := core.UpgradeVersionOverlay(vfs, 28)
+		ov, err := builtin.UpgradeVersionOverlay(vfs, 28)
 		require.NoError(t, err)
 		// Version fields present.
 		_, found, _ := unstructured.NestedString(ov, "etcd", "etcd_version")
@@ -300,7 +300,7 @@ func TestBuildUpgradeStepConfig(t *testing.T) {
 
 	t.Run("base config is not mutated", func(t *testing.T) {
 		base := terminalCfg()
-		_, err := core.BuildUpgradeStepConfig(vfs, base, "v1.28.15", false)
+		_, err := builtin.BuildUpgradeStepConfig(vfs, base, "v1.28.15", false)
 		require.NoError(t, err)
 		// The original terminal config must keep its version fields and its kube_version.
 		v, _, _ := unstructured.NestedString(base, "kubernetes", "kube_version")
@@ -315,14 +315,14 @@ func TestBuildUpgradeStepConfig(t *testing.T) {
 // the upgrade must error (components cannot be downgraded). Multi-minor steps are
 // compared, non-pinned fields and single-hop runs pass.
 func TestValidateTerminalVersions(t *testing.T) {
-	vfs := core.BuiltinPlaybook
+	vfs := builtin.BuiltinPlaybook
 	multi := []string{"v1.24.17", "v1.25.16", "v1.26.15", "v1.27.16", "v1.28.15", "v1.36.4"}
 
 	t.Run("terminal etcd lower than intermediate hop errors", func(t *testing.T) {
 		// terminal etcd v3.5.6 is below v1.28's etcd v3.5.15.
 		cfg := terminalCfg()
 		_ = unstructured.SetNestedField(cfg, "v3.5.6", "etcd", "etcd_version")
-		err := core.ValidateTerminalVersions(vfs, cfg, multi)
+		err := builtin.ValidateTerminalVersions(vfs, cfg, multi)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "etcd.etcd_version")
 		assert.Contains(t, err.Error(), "v3.5.6")
@@ -330,7 +330,7 @@ func TestValidateTerminalVersions(t *testing.T) {
 
 	t.Run("terminal etcd at or above all intermediates passes", func(t *testing.T) {
 		cfg := terminalCfg() // terminal etcd v3.6.8 >= every intermediate
-		require.NoError(t, core.ValidateTerminalVersions(vfs, cfg, multi))
+		require.NoError(t, builtin.ValidateTerminalVersions(vfs, cfg, multi))
 	})
 
 	t.Run("non-pinned version fields pass", func(t *testing.T) {
@@ -339,19 +339,19 @@ func TestValidateTerminalVersions(t *testing.T) {
 			"kubernetes": map[string]interface{}{"kube_version": "v1.36.4"},
 			"cri":        map[string]interface{}{"container_manager": "containerd"},
 		}
-		require.NoError(t, core.ValidateTerminalVersions(vfs, cfg, multi))
+		require.NoError(t, builtin.ValidateTerminalVersions(vfs, cfg, multi))
 	})
 
 	t.Run("single-hop / patch-only skip", func(t *testing.T) {
 		cfg := terminalCfg()
 		_ = unstructured.SetNestedField(cfg, "v3.5.6", "etcd", "etcd_version")
-		require.NoError(t, core.ValidateTerminalVersions(vfs, cfg, []string{"v1.34.3"}))
+		require.NoError(t, builtin.ValidateTerminalVersions(vfs, cfg, []string{"v1.34.3"}))
 	})
 
 	t.Run("terminal crictl lower than intermediate errors", func(t *testing.T) {
 		cfg := terminalCfg()
 		_ = unstructured.SetNestedField(cfg, "v1.28.0", "cri", "crictl_version")
-		err := core.ValidateTerminalVersions(vfs, cfg, []string{"v1.30.14", "v1.34.3"})
+		err := builtin.ValidateTerminalVersions(vfs, cfg, []string{"v1.30.14", "v1.34.3"})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "cri.crictl_version")
 	})
@@ -373,7 +373,7 @@ func TestCompareVersionNumbers(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.a+"_"+tt.b, func(t *testing.T) {
-			got := core.CompareVersionNumbers(tt.a, tt.b)
+			got := builtin.CompareVersionNumbers(tt.a, tt.b)
 			assert.Equal(t, tt.want, got)
 		})
 	}
@@ -394,13 +394,13 @@ func TestCompareVersionNumbers(t *testing.T) {
 // the user's pinned terminal values against the intermediate hops, while this one
 // compares consecutive hops of the shipped path itself.
 func TestVersionLadderMonotonic(t *testing.T) {
-	vfs := core.BuiltinPlaybook
+	vfs := builtin.BuiltinPlaybook
 	minors := []int{23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37}
 
 	var prev map[string]string
 	prevMinor := 0
 	for _, minor := range minors {
-		overlay, err := core.UpgradeVersionOverlay(vfs, minor)
+		overlay, err := builtin.UpgradeVersionOverlay(vfs, minor)
 		require.NoError(t, err)
 
 		cur := make(map[string]string)
@@ -411,7 +411,7 @@ func TestVersionLadderMonotonic(t *testing.T) {
 			if !ok || prevVal == "" || val == "" {
 				continue
 			}
-			assert.GreaterOrEqual(t, core.CompareVersionNumbers(val, prevVal), 0,
+			assert.GreaterOrEqual(t, builtin.CompareVersionNumbers(val, prevVal), 0,
 				"%s must not regress along the upgrade path: v1.%d=%s -> v1.%d=%s",
 				path, prevMinor, prevVal, minor, val)
 		}

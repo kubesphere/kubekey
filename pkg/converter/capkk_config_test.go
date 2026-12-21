@@ -244,7 +244,8 @@ func TestCAPKKManagedConfig(t *testing.T) {
 					require.Equal(t, value, configValue(got.Config, "kubernetes.control_plane_endpoint.kube_vip."+path))
 				}
 				if tt.name == "IPv6 VIP" {
-					require.Equal(t, "128", configValue(got.Config, "kubernetes.control_plane_endpoint.kube_vip.env.vip_cidr"))
+					// The shared kube-vip role defaults derive vip_cidr from address.
+					require.Nil(t, configValue(got.Config, "kubernetes.control_plane_endpoint.kube_vip.env.vip_cidr"))
 				}
 			}
 		})
@@ -259,7 +260,7 @@ func TestCAPKKCRISocket(t *testing.T) {
 		{"containerd var run", "v1.30.5", "containerd", containerdSocket, false},
 		{"containerd run", "v1.30.5", "containerd", containerdRunSocket, false},
 		{"containerd mismatch", "v1.30.5", "containerd", criDockerdSocket, true},
-		{"containerd absent", "v1.30.5", "containerd", "", true},
+		{"containerd absent", "v1.30.5", "containerd", "", false},
 		{"docker modern", "v1.24.0", "docker", criDockerdSocket, false},
 		{"docker prerelease", "v1.24.0-rc.1", "docker", dockerShimSocket, false},
 		{"docker modern mismatch", "v1.24.0", "docker", dockerShimSocket, true},
@@ -280,6 +281,10 @@ func TestCAPKKCRISocket(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
+			if tt.socket == "" {
+				require.Nil(t, configValue(got.Config, "cri.cri_socket"))
+				return
+			}
 			require.Equal(t, tt.socket, configValue(got.Config, "cri.cri_socket"))
 		})
 	}

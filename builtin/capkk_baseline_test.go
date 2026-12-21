@@ -16,7 +16,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package core_test
+package builtin_test
 
 import (
 	"encoding/json"
@@ -34,7 +34,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 
-	"github.com/kubesphere/kubekey/v4/builtin/core"
+	"github.com/kubesphere/kubekey/v4/builtin"
 	_const "github.com/kubesphere/kubekey/v4/pkg/const"
 	"github.com/kubesphere/kubekey/v4/pkg/modules"
 	"github.com/kubesphere/kubekey/v4/pkg/project"
@@ -45,11 +45,11 @@ import (
 func TestCAPKKDualEntryBaseline(t *testing.T) {
 	volume := assembleCAPKK(t)
 	t.Run("embedded core assets match the assembled project", func(t *testing.T) {
-		require.NoError(t, fs.WalkDir(core.BuiltinPlaybook, "roles", func(path string, d fs.DirEntry, err error) error {
+		require.NoError(t, fs.WalkDir(builtin.BuiltinPlaybook, "roles", func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
 				return err
 			}
-			want, err := core.BuiltinPlaybook.ReadFile(path)
+			want, err := builtin.BuiltinPlaybook.ReadFile(path)
 			require.NoError(t, err)
 			got, err := os.ReadFile(filepath.Join(volume, path))
 			require.NoError(t, err)

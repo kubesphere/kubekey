@@ -1,6 +1,6 @@
 # 配置参考
 
-本文档汇总了 KubeKey 内置默认配置文件中所有可用的参数，这些默认值位于 `builtin/core/roles/defaults/defaults/main/` 目录下。您可以参考本文档来编写或修改自己的集群配置文件。
+本文档汇总了 KubeKey 内置默认配置文件中所有可用的参数，这些默认值位于 `builtin/roles/defaults/defaults/main/` 目录下。您可以参考本文档来编写或修改自己的集群配置文件。
 
 ---
 

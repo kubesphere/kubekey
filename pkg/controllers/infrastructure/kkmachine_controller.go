@@ -774,16 +774,6 @@ func machineAttemptInputs(ctx context.Context, reader client.Reader, s *machineS
 		}
 		input.CRISocket = socket
 		result, err := converter.ConvertAndMergeCAPKKConfig(input)
-		if socket == "" && err != nil {
-			// An omitted socket allows kubeadm to detect the sole configured CRI.
-			for _, fallback := range []string{"unix:///var/run/containerd/containerd.sock", "unix:///var/run/cri-dockerd.sock"} {
-				input.CRISocket = fallback
-				if candidate, candidateErr := converter.ConvertAndMergeCAPKKConfig(input); candidateErr == nil {
-					result, err = candidate, nil
-					break
-				}
-			}
-		}
 		if err != nil {
 			return nil, errors.Mark(err, errManagedConfig)
 		}
@@ -792,9 +782,9 @@ func machineAttemptInputs(ctx context.Context, reader client.Reader, s *machineS
 	} else {
 		// Cleanup uses the recorded inputs and installed resource evidence.
 		// It does not load the install version catalog or new bootstrap data.
-		endpointType := string(info.ControlPlaneEndpointType)
-		if endpointType == string(capkkinfrav1beta1.ControlPlaneEndpointTypeVIP) {
-			endpointType = "kube-vip"
+		endpointType, err := converter.CAPKKControlPlaneEndpointType(info.ControlPlaneEndpointType)
+		if err != nil {
+			return nil, err
 		}
 		in.config = map[string]any{
 			_const.Workdir: cfg.WorkDir, "node_name": info.HostName, "provider_id": info.ProviderID,
@@ -861,13 +851,10 @@ func bootstrapCRISocket(payload []byte) (string, error) {
 	if !found {
 		return "", errors.Wrap(errBootstrapInput, "missing kubeadm node registration configuration")
 	}
-	switch socket {
-	case "", "unix:///var/run/containerd/containerd.sock", "unix:///run/containerd/containerd.sock",
-		"unix:///var/run/cri-dockerd.sock", "unix:///var/run/dockershim.sock":
-		return socket, nil
-	default:
+	if !converter.IsCAPKKSupportedCRISocket(socket) {
 		return "", errors.Wrap(errBootstrapInput, "unsupported kubeadm nodeRegistration.criSocket")
 	}
+	return socket, nil
 }
 
 func secretIdentity(s *corev1.Secret) []string {
@@ -899,7 +886,7 @@ func readBoundSSH(ctx context.Context, reader client.Reader, s *machineScope, kk
 		return nil, nil, false, errors.Wrap(errManagedConfig, "invalid bound connector")
 	}
 	conn := hostVars.Connector
-	if conn.Type != "" && conn.Type != "ssh" {
+	if conn.Type != "" && conn.Type != _const.DefaultSSHConnectorType {
 		return nil, nil, false, errors.Wrap(errManagedConfig, "bound connector must be SSH")
 	}
 	addr, effectivePort, err := converter.NormalizeHostTarget(s.binding.HostName, conn.Host, conn.Port)
@@ -923,7 +910,7 @@ func readBoundSSH(ctx context.Context, reader client.Reader, s *machineScope, kk
 			}
 		}
 		if name, present := s.kkcluster.Annotations[capkkinfrav1beta1.KKClusterSSHPrivateKeyAnnotation]; ref == nil && present &&
-			strings.HasPrefix(keyPath, "/root/.ssh/") && path.Dir(keyPath) == "/root/.ssh" {
+			strings.HasPrefix(keyPath, _const.CAPKKLegacySSHDir+"/") && path.Dir(keyPath) == _const.CAPKKLegacySSHDir {
 			if name == "" {
 				name = s.clusterName + "-ssh"
 			}
@@ -965,7 +952,7 @@ func readBoundSSH(ctx context.Context, reader client.Reader, s *machineScope, kk
 }
 
 func connectorSecretRef(keyPath string) (*capkkinfrav1beta1.InventoryHostSecretRef, error) {
-	keyPath, mounted := strings.CutPrefix(keyPath, "/capkk/ssh/")
+	keyPath, mounted := strings.CutPrefix(keyPath, _const.CAPKKSSHSecretMountDir+"/")
 	if !mounted {
 		return nil, nil
 	}

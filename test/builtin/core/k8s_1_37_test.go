@@ -32,7 +32,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/yaml"
 
-	core "github.com/kubesphere/kubekey/v4/builtin/core"
+	builtin "github.com/kubesphere/kubekey/v4/builtin"
 )
 
 // assertNestedString fetches a nested string field and asserts it equals want.
@@ -50,7 +50,7 @@ func assertNestedString(t *testing.T, m map[string]interface{}, want string, fie
 // the assertion checks the placeholder survives and the pinned component tags
 // match kubeadm v1.37.0 constants.
 func TestK8s137ConfigTemplate(t *testing.T) {
-	raw, err := core.Defaults.ReadFile("defaults/config/v1.37.yaml")
+	raw, err := builtin.Defaults.ReadFile("defaults/config/v1.37.yaml")
 	require.NoError(t, err, "v1.37 config template must be embedded")
 	content := string(raw)
 
@@ -66,10 +66,10 @@ func TestK8s137ConfigTemplate(t *testing.T) {
 }
 
 // TestK8s137VarsOverlay locks in the per-minor version overlay returned by
-// core.UpgradeVersionOverlay for minor 37 — the exact values the upgrade role
+// builtin.UpgradeVersionOverlay for minor 37 — the exact values the upgrade role
 // forces onto each intermediate hop when stepping through 1.37.
 func TestK8s137VarsOverlay(t *testing.T) {
-	ov, err := core.UpgradeVersionOverlay(core.BuiltinPlaybook, 37)
+	ov, err := builtin.UpgradeVersionOverlay(builtin.BuiltinPlaybook, 37)
 	require.NoError(t, err)
 	require.NotNil(t, ov, "v1.37 overlay must exist")
 
@@ -90,7 +90,7 @@ func TestK8s137VarsOverlay(t *testing.T) {
 // rows. The etcd floor must be v3.5.24-0 (kubeadm MinExternalEtcdVersion for
 // 1.37), NOT v3.7.0-0 (which is the stacked/SupportedEtcdVersion default).
 func TestK8s137ClusterRequireMatrix(t *testing.T) {
-	raw, err := core.BuiltinPlaybook.ReadFile("roles/defaults/defaults/main/01-cluster_require.yaml")
+	raw, err := builtin.BuiltinPlaybook.ReadFile("roles/defaults/defaults/main/01-cluster_require.yaml")
 	require.NoError(t, err, "cluster_require must be embedded")
 
 	var doc map[string]interface{}
@@ -124,8 +124,8 @@ func TestK8s137UpgradePath(t *testing.T) {
 	require.Equal(t, "v1.37.0", defaultPath[37], "Go default path must map 37 -> v1.37.0")
 
 	cfg := map[string]interface{}{}
-	require.NoError(t, core.MergeKubeUpgradePathDefaults(cfg, defaultPath))
-	eff, err := core.EffectiveKubeUpgradePath(cfg)
+	require.NoError(t, builtin.MergeKubeUpgradePathDefaults(cfg, defaultPath))
+	eff, err := builtin.EffectiveKubeUpgradePath(cfg)
 	require.NoError(t, err)
 	assert.Equal(t, "v1.37.0", eff[37], "merged config must carry the v1.37.0 default")
 }
@@ -134,7 +134,7 @@ func TestK8s137UpgradePath(t *testing.T) {
 // two v1.37 branches (component version list + pause/CoreDNS image tags) so a
 // regression that drops the 1.37 branch is caught.
 func TestK8s137ManifestsBranches(t *testing.T) {
-	raw, err := core.BuiltinPlaybook.ReadFile("roles/defaults/templates/manifests.yaml")
+	raw, err := builtin.BuiltinPlaybook.ReadFile("roles/defaults/templates/manifests.yaml")
 	require.NoError(t, err, "manifests template must be embedded")
 	content := string(raw)
 

@@ -251,7 +251,7 @@ func (r *InventoryReconciler) inventoryHostChecks(ctx context.Context, scope *cl
 			h.fail("InvalidHostName", "Host name overlaps an Inventory group containing other hosts.", false)
 			continue
 		}
-		if typ := opts["type"]; typ != nil && typ != "" && typ != "ssh" {
+		if typ := opts["type"]; typ != nil && typ != "" && typ != _const.DefaultSSHConnectorType {
 			h.fail("InvalidConnector", "CAPKK host checks require an SSH connector.", false)
 			continue
 		}
@@ -264,7 +264,7 @@ func (r *InventoryReconciler) inventoryHostChecks(ctx context.Context, scope *cl
 		}
 		h.input = converter.HostCheckDigestInput{
 			HostName: name, Addr: h.target.address, Port: h.target.port,
-			User: user, ConnectorType: "ssh", ConnectorOptions: opts, PrivateKeyPath: key, SecretRef: ref,
+			User: user, ConnectorType: _const.DefaultSSHConnectorType, ConnectorOptions: opts, PrivateKeyPath: key, SecretRef: ref,
 		}
 		if ref != nil {
 			if ref.PrivateKeyKey == "" && ref.PasswordKey != "" && !hasInlineSSHCredential(opts) {
@@ -685,7 +685,7 @@ func (r *InventoryReconciler) verifyHostCheck(ctx context.Context, scope *cluste
 
 func newHostCheckPlaybook(ctx context.Context, scope *clusterScope, inv *kkcorev1.Inventory, check inventoryCheck, host *inventoryHost) (*kkcorev1.Playbook, error) {
 	ref := host.input.SecretRef
-	legacySSH := ref != nil && ref.PrivateKeyKey == "" && strings.HasPrefix(host.input.PrivateKeyPath, "/root/.ssh/")
+	legacySSH := ref != nil && ref.PrivateKeyKey == "" && strings.HasPrefix(host.input.PrivateKeyPath, _const.CAPKKLegacySSHDir+"/")
 	if legacySSH {
 		copy := *ref
 		copy.PrivateKeyKey = path.Base(host.input.PrivateKeyPath)
@@ -697,9 +697,9 @@ func newHostCheckPlaybook(ctx context.Context, scope *clusterScope, inv *kkcorev
 	if strings.Contains(address, ":") {
 		address = "[" + address + "]"
 	}
-	conn := map[string]any{"type": "ssh", "host": address, "port": host.target.port, "user": host.input.User}
+	conn := map[string]any{"type": _const.DefaultSSHConnectorType, "host": address, "port": host.target.port, "user": host.input.User}
 	if host.input.User == "" {
-		conn["user"] = "root"
+		conn["user"] = _const.DefaultSSHUser
 	}
 	if ref != nil && ref.PrivateKeyKey != "" && !legacySSH {
 		conn[_const.VariableConnectorPrivateKey] = converter.CAPKKHostSecretMountDir(ref.Name) + "/" + ref.PrivateKeyKey

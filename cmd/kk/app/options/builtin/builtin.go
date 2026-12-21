@@ -24,7 +24,7 @@ import (
 	kkcorev1 "github.com/kubesphere/kubekey/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/yaml"
 
-	"github.com/kubesphere/kubekey/v4/builtin/core"
+	"github.com/kubesphere/kubekey/v4/builtin"
 	"github.com/kubesphere/kubekey/v4/cmd/kk/app/options"
 )
 
@@ -39,7 +39,7 @@ const (
 )
 
 var getInventory options.InventoryFunc = func() (*kkcorev1.Inventory, error) {
-	data, err := core.Defaults.ReadFile("defaults/inventory/localhost.yaml")
+	data, err := builtin.Defaults.ReadFile("defaults/inventory/localhost.yaml")
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to get local inventory. Please set it by \"--inventory\"")
 	}
@@ -49,9 +49,9 @@ var getInventory options.InventoryFunc = func() (*kkcorev1.Inventory, error) {
 }
 
 func getInventoryData() ([]byte, error) {
-	return core.Defaults.ReadFile("defaults/inventory/localhost.yaml")
+	return builtin.Defaults.ReadFile("defaults/inventory/localhost.yaml")
 }
 
 func getConfig(kubeVersion string) ([]byte, error) {
-	return core.RenderDefaultConfig(kubeVersion)
+	return builtin.RenderDefaultConfig(kubeVersion)
 }

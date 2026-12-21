@@ -4,9 +4,9 @@
 
 相关实现：
 
-- 磁盘格式化角色：`builtin/core/roles/native/storage`
-- Multipath 配置角色：`builtin/core/roles/native/multipath`
-- 预检查：`builtin/core/roles/precheck/storage`
+- 磁盘格式化角色：`builtin/roles/native/storage`
+- Multipath 配置角色：`builtin/roles/native/multipath`
+- 预检查：`builtin/roles/precheck/storage`
 
 当主机配置了 `storage` 或 `kubernetes.storage_disks` 时，`native` 角色会在其他初始化步骤之前执行磁盘格式化；`precheck` 阶段会校验配置合法性。
 

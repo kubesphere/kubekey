@@ -1,7 +1,7 @@
 # Configuration Reference
 
 This document summarizes all available parameters in KubeKey's built-in default configuration files.
-These defaults are located in the `builtin/core/roles/defaults/defaults/main/` directory.
+These defaults are located in the `builtin/roles/defaults/defaults/main/` directory.
 You can refer to this document when writing or modifying your own cluster configuration file.
 
 ---

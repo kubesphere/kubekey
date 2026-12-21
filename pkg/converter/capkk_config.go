@@ -21,6 +21,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"text/template"
@@ -33,7 +34,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/json"
 	"sigs.k8s.io/yaml"
 
-	"github.com/kubesphere/kubekey/v4/builtin/core"
+	"github.com/kubesphere/kubekey/v4/builtin"
 	_const "github.com/kubesphere/kubekey/v4/pkg/const"
 )
 
@@ -79,6 +80,21 @@ type CAPKKConfigMigration struct {
 	To    string
 	Value any
 }
+
+const (
+	// CAPKK control plane endpoint types map to the core Config enum values.
+	capkkEndpointTypeVIP = "kube-vip"
+	capkkEndpointTypeDNS = "dns"
+
+	// CRI socket values accepted from CABPK nodeRegistration.criSocket.
+	containerdSocket    = "unix:///var/run/containerd/containerd.sock"
+	containerdRunSocket = "unix:///run/containerd/containerd.sock"
+	criDockerdSocket    = "unix:///var/run/cri-dockerd.sock"
+	dockerShimSocket    = "unix:///var/run/dockershim.sock"
+
+	// Kubernetes version from which Docker clusters require cri-dockerd.
+	criDockerdMinVersion = "v1.24.0"
+)
 
 var capkkLegacyFields = [][2]string{
 	{"kube_version", "kubernetes.kube_version"},
@@ -181,7 +197,7 @@ func convertCAPKKConfig(in CAPKKConfigInput) (*CAPKKConfigResult, error) {
 
 func readCAPKKDefaults(kubeVersion, dir string) (map[string]any, error) {
 	if dir != "" {
-		minor, err := core.MinorVersionKey(kubeVersion)
+		minor, err := builtin.MinorVersionKey(kubeVersion)
 		if err != nil {
 			return nil, err
 		}
@@ -207,7 +223,7 @@ func readCAPKKDefaults(kubeVersion, dir string) (map[string]any, error) {
 		}
 	}
 
-	data, err := core.RenderDefaultConfig(kubeVersion)
+	data, err := builtin.RenderDefaultConfig(kubeVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -363,22 +379,22 @@ func applyCAPKKManagedConfig(cfg map[string]any, in CAPKKConfigInput) error {
 		}
 		managed[endpoint+".host"] = in.EndpointHost
 		managed[endpoint+".port"] = int64(in.EndpointPort)
-		switch in.EndpointType {
-		case "", capkkinfrav1beta1.ControlPlaneEndpointTypeVIP, "kube-vip":
+		endpointType, err := CAPKKControlPlaneEndpointType(in.EndpointType)
+		if err != nil {
+			return err
+		}
+		managed[endpoint+".type"] = endpointType
+		switch endpointType {
+		case capkkEndpointTypeVIP:
 			ip, err := netip.ParseAddr(in.EndpointHost)
 			if err != nil || ip.Zone() != "" {
 				return errors.New("kubernetes.control_plane_endpoint.kube_vip.address must be an IP literal")
 			}
-			managed[endpoint+".type"] = "kube-vip"
 			managed[endpoint+".kube_vip.address"] = in.EndpointHost
 			port := strconv.FormatInt(int64(in.EndpointPort), 10)
 			managed[endpoint+".kube_vip.env.port"] = port
 			managed[endpoint+".kube_vip.env.lb_port"] = port
-			if ip.Is6() && configValue(cfg, endpoint+".kube_vip.env.vip_cidr") == nil {
-				managed[endpoint+".kube_vip.env.vip_cidr"] = "128"
-			}
-		case capkkinfrav1beta1.ControlPlaneEndpointTypeDNS:
-			managed[endpoint+".type"] = "dns"
+		case capkkEndpointTypeDNS:
 			unstructured.RemoveNestedField(cfg, "kubernetes", "control_plane_endpoint", "kube_vip")
 		default:
 			return errors.Errorf("unsupported kubernetes.control_plane_endpoint.type %q", in.EndpointType)
@@ -442,36 +458,54 @@ func validateCAPKKRegistry(cfg, explicit map[string]any) error {
 	}
 }
 
-const (
-	containerdSocket    = "unix:///var/run/containerd/containerd.sock"
-	containerdRunSocket = "unix:///run/containerd/containerd.sock"
-	criDockerdSocket    = "unix:///var/run/cri-dockerd.sock"
-	dockerShimSocket    = "unix:///var/run/dockershim.sock"
-)
+// CAPKKControlPlaneEndpointType maps a CAPKK control plane endpoint type to
+// the core config value used by the shared playbooks.
+func CAPKKControlPlaneEndpointType(endpointType capkkinfrav1beta1.ControlPlaneEndpointType) (string, error) {
+	switch endpointType {
+	case "", capkkinfrav1beta1.ControlPlaneEndpointTypeVIP, capkkinfrav1beta1.ControlPlaneEndpointType(capkkEndpointTypeVIP):
+		return capkkEndpointTypeVIP, nil
+	case capkkinfrav1beta1.ControlPlaneEndpointTypeDNS:
+		return capkkEndpointTypeDNS, nil
+	default:
+		return "", errors.Errorf("unsupported kubernetes.control_plane_endpoint.type %q", endpointType)
+	}
+}
+
+// CAPKKSupportedCRISockets returns every kubeadm nodeRegistration.criSocket
+// value accepted as an explicit socket, including an omitted socket.
+func CAPKKSupportedCRISockets() []string {
+	return []string{"", containerdSocket, containerdRunSocket, criDockerdSocket, dockerShimSocket}
+}
+
+// IsCAPKKSupportedCRISocket reports whether socket is a recognized kubeadm
+// nodeRegistration.criSocket value.
+func IsCAPKKSupportedCRISocket(socket string) bool {
+	return slices.Contains(CAPKKSupportedCRISockets(), socket)
+}
+
+func allowedCAPKKCRISockets(manager string, version *semver.Version) ([]string, error) {
+	switch manager {
+	case "containerd":
+		return []string{containerdSocket, containerdRunSocket, ""}, nil
+	case "docker":
+		if usesCRIDockerd(version) {
+			return []string{criDockerdSocket, ""}, nil
+		}
+		return []string{dockerShimSocket, ""}, nil
+	default:
+		return nil, errors.Errorf("unsupported cri.container_manager %q for CABPK nodeRegistration.criSocket", manager)
+	}
+}
 
 func configureCAPKKCRI(cfg, overrides map[string]any, socket string, version *semver.Version) error {
 	manager, _ := configValue(cfg, "cri.container_manager").(string)
-	var allowed []string
-	switch manager {
-	case "containerd":
-		allowed = []string{containerdSocket, containerdRunSocket}
-	case "docker":
-		if usesCRIDockerd(version) {
-			allowed = []string{criDockerdSocket}
-		} else {
-			allowed = []string{dockerShimSocket, ""}
-		}
-	default:
-		return errors.Errorf("unsupported cri.container_manager %q for CABPK nodeRegistration.criSocket", manager)
+	allowed, err := allowedCAPKKCRISockets(manager, version)
+	if err != nil {
+		return err
 	}
 
 	socketAllowed := func(socket string) bool {
-		for _, candidate := range allowed {
-			if socket == candidate {
-				return true
-			}
-		}
-		return false
+		return slices.Contains(allowed, socket)
 	}
 	if !socketAllowed(socket) {
 		return errors.Errorf("CABPK nodeRegistration.criSocket %q conflicts with cri.container_manager %q (expected one of %q)",
@@ -488,14 +522,18 @@ func configureCAPKKCRI(cfg, overrides map[string]any, socket string, version *se
 			socket = explicit
 		}
 	}
-	if err := unstructured.SetNestedField(cfg, socket, "cri", "cri_socket"); err != nil {
-		return errors.Wrap(err, "set cri.cri_socket")
+	// An omitted socket is resolved by the shared CRI role defaults from
+	// cri.container_manager and kubernetes.kube_version.
+	if socket != "" {
+		if err := unstructured.SetNestedField(cfg, socket, "cri", "cri_socket"); err != nil {
+			return errors.Wrap(err, "set cri.cri_socket")
+		}
 	}
 	return nil
 }
 
 func usesCRIDockerd(version *semver.Version) bool {
-	return version.Compare(semver.New(1, 24, 0, "", "")) >= 0
+	return version.Compare(semver.MustParse(criDockerdMinVersion)) >= 0
 }
 
 func validateExplicitCAPKKConfig(cfg map[string]any, version *semver.Version) error {
@@ -528,7 +566,7 @@ func validateExplicitCAPKKConfig(cfg map[string]any, version *semver.Version) er
 	default:
 		return errors.New("explicit configuration has an unsupported image_registry.type")
 	}
-	if configValue(cfg, "kubernetes.control_plane_endpoint.type") == "kube-vip" {
+	if configValue(cfg, "kubernetes.control_plane_endpoint.type") == capkkEndpointTypeVIP {
 		required = append(required, "kubernetes.control_plane_endpoint.kube_vip.image.tag")
 	}
 	if configValue(cfg, "storage_class.local.enabled") == true {
