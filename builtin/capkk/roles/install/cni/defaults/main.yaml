@@ -102,8 +102,8 @@ cni:
     # https://github.com/flannel-io/flannel/blob/master/Documentation/backends.md
     values: |
       # flannel helm values 
-      podCidr: {{ .cni.ipv4_pod_cidr }}
-      podCidrv6: {{ .cni.ipv6_pod_cidr }}
+      podCidr: {{ .cni.ipv4_pods_cidr }}
+      podCidrv6: {{ .cni.ipv6_pods_cidr }}
       flannel:
         image:
           repository: {{ .dockerio_registry }}/flannel/flannel
