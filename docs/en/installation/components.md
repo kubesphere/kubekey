@@ -17,7 +17,7 @@ The built-in playbook implements a complete lifecycle management of Kubernetes, 
 
 **Harbor**: An enterprise-grade open-source image registry for storing and managing container images, supporting image access control, image signing, vulnerability scanning, and multiple authentication methods. Suitable for large-scale production environments.
 
-- **Default Version**: v2.10.2
+- **Default Version**: v2.15.5
 - **Use Cases**: Enterprise production environments, scenarios requiring advanced security features
 - **Key Features**: RBAC access control, image scanning, Helm Chart repository, multi-tenant support
 

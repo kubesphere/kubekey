@@ -201,7 +201,7 @@ func terminalCfg() map[string]interface{} {
 		"image_registry": map[string]interface{}{
 			"type":           "harbor",
 			"ha_vip":         "10.0.0.10",
-			"harbor_version": "v2.10.2",
+			"harbor_version": "v2.15.5",
 		},
 		"cri": map[string]interface{}{
 			"container_manager":  "containerd",
