@@ -143,12 +143,15 @@ func parseScalarValue(ctx map[string]any, node *yaml.Node) (any, error) {
 
 		return node.Value, nil
 	case intTag:
-		v, err := strconv.Atoi(node.Value)
-		if err != nil {
-			return nil, errors.Wrapf(err, "failed to parse %q to int", node.Value)
+		if v, err := strconv.ParseInt(node.Value, 10, 64); err == nil {
+			return v, nil
 		}
-
-		return int64(v), nil
+		// Integers in the uint64 range (e.g. etcd member IDs) are also encoded
+		// as plain !!int text and must not fail to parse here.
+		if u, err := strconv.ParseUint(node.Value, 10, 64); err == nil {
+			return u, nil
+		}
+		return nil, errors.Errorf("failed to parse %q to integer", node.Value)
 	case floatTag:
 		v, err := strconv.ParseFloat(node.Value, 64)
 		if err != nil {
@@ -355,7 +358,7 @@ func CreateValueNode(v any) (*yaml.Node, error) {
 			Tag:   "!!str",
 			Value: val,
 		}, nil
-	case int, int8, int16, int32, int64:
+	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
 		return &yaml.Node{
 			Kind:  yaml.ScalarNode,
 			Tag:   "!!int",

@@ -5,6 +5,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"gopkg.in/yaml.v3"
+
+	_const "github.com/kubesphere/kubekey/v4/pkg/const"
+	"github.com/kubesphere/kubekey/v4/pkg/converter"
 )
 
 func TestProcessNode(t *testing.T) {
@@ -97,6 +100,20 @@ app:
 				},
 			},
 		},
+		{
+			// Integers in the uint64 range (e.g. etcd member IDs from
+			// `etcdctl member add -w json`) are encoded as plain !!int text
+			// and must round-trip as uint64 instead of failing to parse.
+			name: "uint64 range integer",
+			yamlStr: `
+id: 11734945144081438659
+count: 9223372036854775808
+`,
+			expected: map[string]any{
+				"id":    uint64(11734945144081438659),
+				"count": uint64(9223372036854775808),
+			},
+		},
 	}
 
 	for _, tc := range testcases {
@@ -119,4 +136,58 @@ app:
 			assert.Equal(t, tc.expected, ctx)
 		})
 	}
+}
+
+func TestProcessNodeOutOfRangeInt(t *testing.T) {
+	// Integers beyond the uint64 range are resolved as !!float by yaml and
+	// degrade to float64 instead of failing to parse.
+	var node yaml.Node
+	if err := yaml.Unmarshal([]byte("id: 18446744073709551616000"), &node); err != nil {
+		t.Fatalf("failed to unmarshal YAML: %v", err)
+	}
+
+	ctx := make(map[string]any)
+	if err := processNode(ctx, node.Content[0]); err != nil {
+		t.Fatalf("processNode failed: %v", err)
+	}
+
+	assert.Equal(t, float64(1.8446744073709552e+22), ctx["id"])
+}
+
+func TestCreateValueNodeUint64(t *testing.T) {
+	node, err := CreateValueNode(uint64(11734945144081438659))
+	if err != nil {
+		t.Fatalf("CreateValueNode failed: %v", err)
+	}
+
+	assert.Equal(t, yaml.ScalarNode, node.Kind)
+	assert.Equal(t, "!!int", node.Tag)
+	assert.Equal(t, "11734945144081438659", node.Value)
+}
+
+// TestMergeRuntimeVariableWithUint64 simulates the register chain of
+// `etcdctl member add -w json`: a uint64 member ID flows through
+// ConvertMap2Node -> MergeRuntimeVariable -> parseYamlNode and must round-trip
+// as uint64 instead of failing to parse or losing precision.
+func TestMergeRuntimeVariableWithUint64(t *testing.T) {
+	vv := &variable{
+		value: &value{Hosts: map[string]host{"master02": {}}},
+	}
+
+	registerValue := map[string]any{
+		_const.VariableItem: map[string]any{
+			"stdout": map[string]any{
+				"member": map[string]any{
+					"ID":        uint64(11734945144081438659),
+					"isLearner": true,
+				},
+			},
+		},
+	}
+	node, err := converter.ConvertMap2Node(registerValue)
+	assert.NoError(t, err)
+	assert.NoError(t, MergeRuntimeVariable([]yaml.Node{node}, "master02")(vv))
+
+	member := vv.value.Hosts["master02"].RuntimeVars[_const.VariableItem].(map[string]any)["stdout"].(map[string]any)["member"].(map[string]any)
+	assert.Equal(t, uint64(11734945144081438659), member["ID"])
 }

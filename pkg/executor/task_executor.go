@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -539,13 +540,19 @@ func (e *taskExecutor) dealRegister(host string, loopResults []kkcorev1alpha1.Lo
 }
 
 // normalizeJSONNumbers recursively walks a value decoded with json.UseNumber
-// and converts json.Number values to int64 or float64. This preserves numeric
-// types while avoiding precision loss for large integers.
+// and converts json.Number values to int64, uint64 or float64. This preserves
+// numeric types while avoiding precision loss for large integers.
 func normalizeJSONNumbers(v any) any {
 	switch x := v.(type) {
 	case json.Number:
 		if i, err := x.Int64(); err == nil {
 			return i
+		}
+		// Preserve integers in the uint64 range (e.g. etcd member IDs) instead of
+		// degrading them to float64, which loses precision and renders as
+		// scientific notation in templates.
+		if u, err := strconv.ParseUint(x.String(), 10, 64); err == nil {
+			return u
 		}
 		if f, err := x.Float64(); err == nil {
 			return f
