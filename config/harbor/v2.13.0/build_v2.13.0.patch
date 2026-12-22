@@ -1,5 +1,5 @@
 diff --git a/Makefile b/Makefile
-index 2bbdcfe..893a8b3 100644
+index 2bbdcfe..167bb0b 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -95,6 +95,7 @@ BASEIMAGETAG=dev
@@ -128,11 +128,23 @@ index 2bbdcfe..893a8b3 100644
  
  build_standalone_db_migrator: compile_standalone_db_migrator
  	make -f $(MAKEFILEPATH_PHOTON)/Makefile _build_standalone_db_migrator -e BASEIMAGETAG=$(BASEIMAGETAG) -e VERSIONTAG=$(VERSIONTAG)
-@@ -440,14 +470,32 @@ package_online: update_prepare_version
+@@ -440,14 +470,45 @@ package_online: update_prepare_version
  	@rm -rf $(HARBORPKG)
  	@echo "Done."
  
 -package_offline: update_prepare_version compile build
++# Rebuild the prepare image on top of the pulled one with the sources used for
++# this package, so prepare renders docker-compose.yml with the namespace of the
++# images that are actually saved into the offline package.
++.PHONY: prepare_image
++prepare_image:
++	@echo "rebuilding prepare image for $(DOCKER_PLATFORM)..."
++	@$(DOCKERCMD) build --platform=$(DOCKER_PLATFORM) \
++		--build-arg HARBOR_IMAGE_NAMESPACE=$(IMAGENAMESPACE) \
++		--build-arg HARBOR_VERSION=$(VERSIONTAG) \
++		-f $(MAKEPATH)/photon/prepare/Dockerfile.overlay \
++		-t $(DOCKER_SAVE_IMAGE_NAME_PREPARE) $(MAKEPATH)/photon/prepare
++
 +package_offline: update_prepare_version versions_prepare build
  
  	@echo "packing offline package ..."
@@ -146,6 +158,7 @@ index 2bbdcfe..893a8b3 100644
 +	done
 +
 +	@$(DOCKERTAG) $(DOCKER_NORMAL_IMAGE_NAME_PREPARE) $(DOCKER_SAVE_IMAGE_NAME_PREPARE)
++	@$(MAKE) prepare_image
 +	@$(DOCKERTAG) $(DOCKERNORMALIMAGENAME_PORTAL) $(DOCKERSAVEIMAGENAME_PORTAL)
 +	@$(DOCKERTAG) $(DOCKERNORMALIMAGENAME_CORE) $(DOCKERSAVEIMAGENAME_CORE)
 +	@$(DOCKERTAG) $(DOCKERNORMALIMAGENAME_LOG) $(DOCKERSAVEIMAGENAME_LOG)
@@ -314,6 +327,28 @@ index accd751..b33bd62 100644
  
  
  RUN chown -R harbor:harbor /etc/pki/tls/certs \
+diff --git a/make/photon/prepare/Dockerfile.overlay b/make/photon/prepare/Dockerfile.overlay
+new file mode 100644
+index 0000000..5c925d4
+--- /dev/null
++++ b/make/photon/prepare/Dockerfile.overlay
+@@ -0,0 +1,16 @@
++# Overlay the upstream prepare sources onto the prebuilt prepare image.
++#
++# The prebuilt image pulled from IMAGENAMESPACE is not guaranteed to match the
++# Harbor sources used for this package: mirror builds made with a customized
++# Harbor tree can bake an IMAGE_NAMESPACE into /usr/src/app/versions and
++# parameterize the compose template with it. prepare would then render
++# docker-compose.yml referencing images outside the namespace saved into the
++# offline package. Replacing the versions file and the compose template/utils
++# with the checked-out sources keeps the rendered compose in sync with the
++# saved images (upstream hardcodes goharbor in the template).
++ARG HARBOR_IMAGE_NAMESPACE=goharbor
++ARG HARBOR_VERSION=dev
++FROM ${HARBOR_IMAGE_NAMESPACE}/prepare:${HARBOR_VERSION}
++COPY versions /usr/src/app/versions
++COPY utils/docker_compose.py /usr/src/app/utils/docker_compose.py
++COPY templates/docker_compose/docker-compose.yml.jinja /usr/src/app/templates/docker_compose/docker-compose.yml.jinja
 diff --git a/make/photon/redis/Dockerfile.base b/make/photon/redis/Dockerfile.base
 index 331306b..24f4949 100644
 --- a/make/photon/redis/Dockerfile.base
