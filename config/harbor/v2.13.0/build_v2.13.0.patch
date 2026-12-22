@@ -224,7 +224,7 @@ index 181e6c0..640bb8e 100644
  		echo "Building Trivy adapter container for photon..." ; \
  		$(DOCKERBUILD_WITH_PULL_PARA) --build-arg harbor_base_image_version=$(BASEIMAGETAG) \
  			--build-arg harbor_base_namespace=$(BASEIMAGENAMESPACE) \
-+			--build-arg trivy_source_version=$(TRIVYVERSION) \
++			--build-arg trivy_source_version=$(TRIVYVERSION:v%=%) \
 +			--build-arg trivy_adapter_source_version=$(TRIVYADAPTERVERSION) \
  			--build-arg trivy_version=$(TRIVYVERSION) \
  			-f $(DOCKERFILEPATH_TRIVY_ADAPTER)/$(DOCKERFILENAME_TRIVY_ADAPTER) \
