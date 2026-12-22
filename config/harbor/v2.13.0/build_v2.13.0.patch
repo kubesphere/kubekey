@@ -363,15 +363,17 @@ index 331306b..24f4949 100644
 +# RUN tdnf install -y redis && tdnf clean all
 +
 diff --git a/make/photon/registry/Dockerfile b/make/photon/registry/Dockerfile
-index f6565ff..e6cbbc9 100644
+index f6565ff38..1c83ffed0 100644
 --- a/make/photon/registry/Dockerfile
 +++ b/make/photon/registry/Dockerfile
-@@ -1,10 +1,27 @@
+@@ -1,10 +1,29 @@
  ARG harbor_base_image_version
  ARG harbor_base_namespace
 +ARG registry_version
 +
 +FROM golang:1.27.2 as base
++
++ARG registry_version
 +
 +WORKDIR /go/src/github.com/docker/
 +
@@ -396,16 +398,18 @@ index f6565ff..e6cbbc9 100644
  RUN chown -R harbor:harbor /etc/pki/tls/certs \
      && chown harbor:harbor /home/harbor/entrypoint.sh && chmod u+x /home/harbor/entrypoint.sh \
 diff --git a/make/photon/registryctl/Dockerfile b/make/photon/registryctl/Dockerfile
-index b4733df..863dea3 100644
+index b4733df90..76b307ba8 100644
 --- a/make/photon/registryctl/Dockerfile
 +++ b/make/photon/registryctl/Dockerfile
-@@ -1,11 +1,37 @@
+@@ -1,11 +1,39 @@
  ARG harbor_base_image_version
  ARG harbor_base_namespace
 +ARG build_image
 +ARG registry_version
 +
 +FROM golang:1.27.2 as registry_base
++
++ARG registry_version
 +
 +WORKDIR /go/src/github.com/docker/
 +
@@ -458,7 +462,7 @@ index 5379c96..6ccdecb 100644
 +
 +ENV TRIVY_ADAPTER_VERSION=${trivy_adapter_source_version}
 +
-+RUN git clone -b $TRIVY_ADAPTER_VERSION https://github.com/aquasecurity/harbor-scanner-trivy.git
++RUN git clone -b $TRIVY_ADAPTER_VERSION https://github.com/goharbor/harbor-scanner-trivy.git
 +
 +RUN cd harbor-scanner-trivy && GOOS=linux GO111MODULE=on CGO_ENABLED=0 go build -o scanner-trivy cmd/scanner-trivy/main.go
 +
