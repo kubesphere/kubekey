@@ -641,14 +641,57 @@ kubernetes:
   kubelet:
     # Maximum number of Pods per node
     max_pods: 110
-    # PID limit per Pod
-    pod_pids_limit: 10000
     # feature_gates:
     # Maximum size of container log files
     container_log_max_size: 5Mi
     # Number of container log files to retain
     container_log_max_files: 3
-    # extra_args:
+    # Extra command-line arguments passed to the kubelet, rendered into
+    # nodeRegistration.kubeletExtraArgs. Keys are flag names without the leading
+    # "--", used for kubelet flags that have no KubeletConfiguration field.
+    extra_args:
+      # Interval at which cAdvisor collects node resource statistics
+      # (--housekeeping-interval); smaller values raise kubelet CPU usage, larger
+      # values delay HPA scaling and monitoring data
+      housekeeping-interval: 10s
+    # Extra fields merged into the generated KubeletConfiguration, so any
+    # KubeletConfiguration field can be configured here (e.g. maxOpenFiles,
+    # eventRecordQPS). Values are deep-merged with the defaults below, so
+    # overriding a single key keeps the other default entries.
+    extra_config:
+      # How often the kubelet reports node status to the API server
+      # (nodeStatusUpdateFrequency). Large clusters should raise it (e.g. 30s)
+      # to avoid overwhelming the API server with node heartbeats.
+      nodeStatusUpdateFrequency: 10s
+      # Maximum number of PIDs each Pod can use (podPidsLimit), limiting the
+      # blast radius of fork bombs.
+      podPidsLimit: 4096
+      # Resources reserved for Kubernetes system daemons (kubelet, kube-proxy, ...)
+      kubeReserved:
+        cpu: 200m
+        memory: 250Mi
+      # Resources reserved for operating system daemons (systemd, sshd, ...)
+      systemReserved:
+        cpu: 200m
+        memory: 250Mi
+      # Hard eviction thresholds keyed by eviction signal (e.g. memory.available,
+      # nodefs.available, imagefs.available, nodefs.inodesFree, pid.available).
+      # A pod is evicted as soon as a signal crosses its threshold.
+      evictionHard:
+        memory.available: 5%
+        pid.available: 10%
+      # Soft eviction thresholds and the grace period a soft signal must stay
+      # above its threshold before pods are evicted.
+      evictionSoft:
+        memory.available: 10%
+      evictionSoftGracePeriod:
+        memory.available: 2m
+      # Image pull optimization: pull images concurrently instead of one at a
+      # time, up to maxParallelImagePulls in flight. maxParallelImagePulls
+      # requires Kubernetes 1.27 or later; the template drops it on older
+      # versions.
+      serializeImagePulls: false
+      maxParallelImagePulls: 5
 
   # Specify a stable IP address or DNS name for the control plane
   # For high availability, it is recommended to set control_plane_endpoint to a DNS name
@@ -809,9 +852,10 @@ kubernetes:
 | `kubernetes.kube_proxy.mode` | Working mode of kube-proxy, `ipvs` or `iptables`. |
 | `kubernetes.kube_proxy.config.iptables` | Detailed configuration items in iptables mode. |
 | `kubernetes.kubelet.max_pods` | Maximum number of Pods allowed to be scheduled on a single node. |
-| `kubernetes.kubelet.pod_pids_limit` | Maximum number of PIDs that each Pod can use. |
 | `kubernetes.kubelet.container_log_max_size` | Maximum size of a single container log file before rotation. |
 | `kubernetes.kubelet.container_log_max_files` | Number of old container log files to retain. |
+| `kubernetes.kubelet.extra_args` | Extra command-line arguments passed to the kubelet, rendered into `nodeRegistration.kubeletExtraArgs`, keyed by flag name without the leading `--` (e.g. `housekeeping-interval: 10s`). Use this for kubelet flags that have no `KubeletConfiguration` field. |
+| `kubernetes.kubelet.extra_config` | Extra fields merged into the generated `KubeletConfiguration`, so any `KubeletConfiguration` field can be configured here (e.g. `maxOpenFiles`, `eventRecordQPS`). Values are deep-merged with the defaults, which include `nodeStatusUpdateFrequency`, `podPidsLimit`, `kubeReserved`, `systemReserved`, `evictionHard`, `evictionSoft`, `evictionSoftGracePeriod`, `serializeImagePulls` and `maxParallelImagePulls`. Fields that are already rendered from other config items (such as `maxPods`, `containerLogMaxSize`, `containerLogMaxFiles`, `clusterDomain`) must be set through those items instead of being repeated here. `maxParallelImagePulls` is dropped by the template on Kubernetes < 1.27 (the field was added in 1.27), and values greater than 1 require `serializeImagePulls: false`. |
 | `kubernetes.control_plane_endpoint.host` | Stable access address (IP or DNS) for the control plane. |
 | `kubernetes.control_plane_endpoint.port` | Control plane endpoint port. |
 | `kubernetes.control_plane_endpoint.type` | Load balancing implementation type: `local` (local resolution), `kube-vip` (VIP-based), `haproxy`. |

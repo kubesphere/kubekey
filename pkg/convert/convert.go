@@ -337,7 +337,7 @@ func (r *Result) convertKubernetes(cluster *Cluster) map[string]any {
 		kubelet["max_pods"] = k3.MaxPods
 	}
 	if k3.PodPidsLimit != 0 {
-		kubelet["pod_pids_limit"] = k3.PodPidsLimit
+		getOrCreateMap(kubelet, "extra_config")["podPidsLimit"] = k3.PodPidsLimit
 	}
 	if len(kubelet) > 0 {
 		k["kubelet"] = kubelet
@@ -818,10 +818,6 @@ func (r *Result) convertKubeletConfiguration(cfg map[string]any, kubelet map[str
 			if n, ok := toInt(val); ok {
 				kubelet["max_pods"] = n
 			}
-		case "podPidsLimit":
-			if n, ok := toInt(val); ok {
-				kubelet["pod_pids_limit"] = n
-			}
 		case "containerLogMaxSize":
 			kubelet["container_log_max_size"] = val
 		case "containerLogMaxFiles":
@@ -837,7 +833,7 @@ func (r *Result) convertKubeletConfiguration(cfg map[string]any, kubelet map[str
 		}
 	}
 	if len(extra) > 0 {
-		setNested(kubelet, extra, "extra_config")
+		mergeMap(getOrCreateMap(kubelet, "extra_config"), extra)
 	}
 }
 

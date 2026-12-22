@@ -151,9 +151,28 @@ spec:
     # kubelet configuration
     kubelet:
       max_pods: 110
-      pod_pids_limit: 10000
       container_log_max_size: 5Mi
       container_log_max_files: 3
+      extra_args:
+        housekeeping-interval: 10s
+      extra_config:
+        nodeStatusUpdateFrequency: 10s
+        podPidsLimit: 4096
+        kubeReserved:
+          cpu: 200m
+          memory: 250Mi
+        systemReserved:
+          cpu: 200m
+          memory: 250Mi
+        evictionHard:
+          memory.available: 5%
+          pid.available: 10%
+        evictionSoft:
+          memory.available: 10%
+        evictionSoftGracePeriod:
+          memory.available: 2m
+        serializeImagePulls: false
+        maxParallelImagePulls: 5
 
     # Control plane endpoint
     control_plane_endpoint:
@@ -237,6 +256,23 @@ spec:
         container-log-max-size: "5Mi"
         max-pods: "110"
         pod-pids_limit: "10000"
+        housekeeping-interval: 10s
+```
+
+### kubelet extra_config Example
+
+`extra_config` merges arbitrary `KubeletConfiguration` fields into the generated kubelet config; it is deep-merged with the defaults (`nodeStatusUpdateFrequency`, `podPidsLimit`, `kubeReserved`, `systemReserved`, `evictionHard`, `evictionSoft`, `evictionSoftGracePeriod`, `serializeImagePulls`, `maxParallelImagePulls`). `maxParallelImagePulls` is dropped on Kubernetes < 1.27 (the field was added in 1.27), and values greater than 1 require `serializeImagePulls: false`.
+
+```yaml
+apiVersion: kubekey.kubesphere.io/v1alpha2
+kind: Config
+spec:
+  kubernetes:
+    kubelet:
+      extra_config:
+        nodeStatusUpdateFrequency: 30s
+        serializeImagePulls: false
+        maxParallelImagePulls: 4
 ```
 
 ## CNI Network Configuration

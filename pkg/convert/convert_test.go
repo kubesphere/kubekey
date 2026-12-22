@@ -258,6 +258,9 @@ func TestConvertConfig(t *testing.T) {
 	if got := getNested(t, cfg, "kubernetes", "kubelet", "max_pods"); got != 210 {
 		t.Errorf("kubelet.max_pods = %v", got)
 	}
+	if n, ok := toInt(getNested(t, cfg, "kubernetes", "kubelet", "extra_config", "podPidsLimit")); !ok || n != 10000 {
+		t.Errorf("kubelet.extra_config.podPidsLimit = %v, want 10000", n)
+	}
 	if got := getNested(t, cfg, "kubernetes", "apiserver", "certSANs"); got == nil {
 		t.Error("apiserver.certSANs missing")
 	}
@@ -509,8 +512,8 @@ spec:
 	if got := getNested(t, cfg, "kubernetes", "kubelet", "max_pods"); got != 300 {
 		t.Errorf("kubelet.max_pods = %v, want 300", got)
 	}
-	if got := getNested(t, cfg, "kubernetes", "kubelet", "pod_pids_limit"); got != 12000 {
-		t.Errorf("kubelet.pod_pids_limit = %v, want 12000", got)
+	if n, ok := toInt(getNested(t, cfg, "kubernetes", "kubelet", "extra_config", "podPidsLimit")); !ok || n != 12000 {
+		t.Errorf("kubelet.extra_config.podPidsLimit = %v, want 12000", n)
 	}
 	if got := getNested(t, cfg, "kubernetes", "kubelet", "extra_config", "clusterDomain"); got != "cluster.local" {
 		t.Errorf("kubelet.extra_config.clusterDomain = %v, want cluster.local", got)
