@@ -269,7 +269,7 @@ index da561a8..63d1b05 100644
 +
 +WORKDIR /build
 +
-+RUN apt update && apt install git
++RUN apt-get update && apt-get install -y git
 +
 +COPY . .
 +
