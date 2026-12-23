@@ -92,7 +92,7 @@ v3 的 `HostCfg` 本身不带 role/taint 信息；角色仅来自 `roleGroups`�
 | `masqueradeAll` | `kube_proxy.config.iptables.masqueradeAll` | |
 | `disableKubeProxy` | `kube_proxy.manage.enabled = false` | **告警** |
 | `maxPods` | `kubelet.max_pods` | |
-| `podPidsLimit` | `kubelet.pod_pids_limit` | |
+| `podPidsLimit` | `kubelet.extra_config.podPidsLimit` | |
 | `nodeCidrMaskSize` | `cni.ipv4_mask_size` | 见 CNI |
 | `nodeCidrMaskSizeIPv6` | `cni.ipv6_mask_size` | 见 CNI |
 | `dnsDomain` | `dns.domain` | 见 DNS |
@@ -100,7 +100,7 @@ v3 的 `HostCfg` 本身不带 role/taint 信息；角色仅来自 `roleGroups`�
 | `kubeletArgs`（`K=V`） | `kubelet.extra_args` | map 形式（被 kubeadm `kubelet.extraArgs` 消费） |
 | `kubeProxyConfiguration` | `kube_proxy.config` | map 形式（被 kubeadm `kubeProxy.config` 消费） |
 | `kubeProxyArgs`（`--flag`） | `kube_proxy.mode`（--proxy-mode）+ `kube_proxy.config`（KubeProxyConfiguration） | 不支持的 flag → **告警**；布尔 flag 转为 `true`，逗号分隔的切片转为 `[]string` |
-| `kubeletConfiguration` | `kubelet.<标量>` + `kubelet.extra_config` | `maxPods`/`podPidsLimit` 映射到标量；其余键 → `extra_config` |
+| `kubeletConfiguration` | `kubelet.<标量>` + `kubelet.extra_config` | `maxPods`/`containerLogMaxSize`/`containerLogMaxFiles` 映射到标量；其余键（含 `podPidsLimit`）→ `extra_config` |
 | `containerRuntimeEndpoint` | `cri.cri_socket` | 被 kubeadm `nodeRegistration.criSocket` 消费 |
 
 ### network → config.yaml cni

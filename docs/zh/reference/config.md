@@ -634,14 +634,49 @@ kubernetes:
   kubelet:
     # 每个节点最大 Pod 数量
     max_pods: 110
-    # 每个 Pod 的 PID 限制
-    pod_pids_limit: 10000
     # feature_gates:
     # 容器日志文件的最大大小
     container_log_max_size: 5Mi
     # 保留的容器日志文件数量
     container_log_max_files: 3
-    # extra_args:
+    # 传递给 kubelet 的额外命令行参数，通过 nodeRegistration.kubeletExtraArgs 下发；
+    # 键为不带 "--" 前缀的参数名，用于设置 KubeletConfiguration 没有对应字段的 kubelet 参数
+    extra_args:
+      # cAdvisor 采集节点资源数据的周期（--housekeeping-interval）；过小会增加
+      # kubelet 的 CPU 占用，过大会导致 HPA 扩容与监控数据延迟
+      housekeeping-interval: 10s
+    # 合并进生成的 KubeletConfiguration 的额外字段，可配置任意 KubeletConfiguration
+    # 字段（如 maxOpenFiles、eventRecordQPS）。与下面的默认值按键深度合并，
+    # 覆盖单个键时其余默认项保持不变
+    extra_config:
+      # kubelet 向 API Server 上报节点状态的周期（nodeStatusUpdateFrequency）；
+      # 大规模节点集群建议调大（如 30s），避免节点心跳打爆 API Server
+      nodeStatusUpdateFrequency: 10s
+      # 每个 Pod 可使用的最大 PID 数量（podPidsLimit），限制 fork 炸弹的影响范围
+      podPidsLimit: 4096
+      # 为 Kubernetes 系统组件（kubelet、kube-proxy 等）预留的资源
+      kubeReserved:
+        cpu: 200m
+        memory: 250Mi
+      # 为操作系统组件（systemd、sshd 等）预留的资源
+      systemReserved:
+        cpu: 200m
+        memory: 250Mi
+      # 硬驱逐阈值表，键为驱逐信号（memory.available、nodefs.available、
+      # imagefs.available、nodefs.inodesFree、pid.available 等），
+      # 信号越过阈值时立即驱逐 Pod
+      evictionHard:
+        memory.available: 5%
+        pid.available: 10%
+      # 软驱逐阈值及软驱逐宽限期：信号越过阈值并持续超过宽限期后才驱逐 Pod
+      evictionSoft:
+        memory.available: 10%
+      evictionSoftGracePeriod:
+        memory.available: 2m
+      # 镜像拉取优化：关闭串行拉取，允许并行拉取镜像（最多 maxParallelImagePulls 个）；
+      # maxParallelImagePulls 需 Kubernetes 1.27 及以上，更低版本模板会自动忽略该字段
+      serializeImagePulls: false
+      maxParallelImagePulls: 5
 
   # 指定控制平面的稳定 IP 地址或 DNS 名称
   # 高可用场景下建议设置为 DNS 名称
@@ -797,9 +832,10 @@ kubernetes:
 | `kubernetes.kube_proxy.mode` | kube-proxy 的工作模式，`ipvs` 或 `iptables`。 |
 | `kubernetes.kube_proxy.config.iptables` | iptables 模式下的详细配置项。 |
 | `kubernetes.kubelet.max_pods` | 单个节点允许调度的最大 Pod 数。 |
-| `kubernetes.kubelet.pod_pids_limit` | 每个 Pod 可以使用的最大 PID 数量。 |
 | `kubernetes.kubelet.container_log_max_size` | 单个容器日志文件在轮转前的最大大小。 |
 | `kubernetes.kubelet.container_log_max_files` | 保留的旧容器日志文件数量。 |
+| `kubernetes.kubelet.extra_args` | 传递给 kubelet 的额外命令行参数，通过 `nodeRegistration.kubeletExtraArgs` 下发，键为不带 `--` 前缀的参数名（例如 `housekeeping-interval: 10s`）。用于设置没有对应 `KubeletConfiguration` 字段的 kubelet 参数。 |
+| `kubernetes.kubelet.extra_config` | 合并进生成的 `KubeletConfiguration` 的额外字段，可配置任意 `KubeletConfiguration` 字段（例如 `maxOpenFiles`、`eventRecordQPS`）。与默认值按键深度合并，默认包含 `nodeStatusUpdateFrequency`、`podPidsLimit`、`kubeReserved`、`systemReserved`、`evictionHard`、`evictionSoft`、`evictionSoftGracePeriod`、`serializeImagePulls`、`maxParallelImagePulls`。已由其它配置项渲染的字段（如 `maxPods`、`containerLogMaxSize`、`containerLogMaxFiles`、`clusterDomain`）请使用对应配置项，不要在此重复设置。`maxParallelImagePulls` 在 Kubernetes 1.27 以下会被模板忽略（该字段自 1.27 起才存在），且大于 1 时须将 `serializeImagePulls` 设为 `false`。 |
 | `kubernetes.control_plane_endpoint.host` | 控制平面的稳定访问地址（IP 或 DNS）。 |
 | `kubernetes.control_plane_endpoint.port` | 控制平面端点端口。 |
 | `kubernetes.control_plane_endpoint.type` | 负载均衡实现方式：`local`（本地解析）、`kube-vip`（基于 VIP）、`haproxy`。 |

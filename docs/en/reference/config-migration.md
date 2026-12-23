@@ -94,7 +94,7 @@ including the `node[i:j]` range shorthand (e.g. `node[1:3]` → `node1`,`node2`,
 | `masqueradeAll` | `kube_proxy.config.iptables.masqueradeAll` | |
 | `disableKubeProxy` | `kube_proxy.manage.enabled = false` | **warning** |
 | `maxPods` | `kubelet.max_pods` | |
-| `podPidsLimit` | `kubelet.pod_pids_limit` | |
+| `podPidsLimit` | `kubelet.extra_config.podPidsLimit` | |
 | `nodeCidrMaskSize` | `cni.ipv4_mask_size` | see CNI |
 | `nodeCidrMaskSizeIPv6` | `cni.ipv6_mask_size` | see CNI |
 | `dnsDomain` | `dns.domain` | see DNS |
@@ -102,7 +102,7 @@ including the `node[i:j]` range shorthand (e.g. `node[1:3]` → `node1`,`node2`,
 | `kubeletArgs` (`K=V`) | `kubelet.extra_args` | map form (consumed by kubeadm `kubelet.extraArgs`) |
 | `kubeProxyConfiguration` | `kube_proxy.config` | map form (consumed by kubeadm `kubeProxy.config`) |
 | `kubeProxyArgs` (`--flag`) | `kube_proxy.mode` (--proxy-mode) + `kube_proxy.config` (KubeProxyConfiguration) | unsupported flags → **warning**; boolean flags become `true`, comma-separated slices become `[]string` |
-| `kubeletConfiguration` | `kubelet.<scalar>` + `kubelet.extra_config` | `maxPods`/`podPidsLimit` map to scalars; remaining keys → `extra_config` |
+| `kubeletConfiguration` | `kubelet.<scalar>` + `kubelet.extra_config` | `maxPods`/`containerLogMaxSize`/`containerLogMaxFiles` map to scalars; remaining keys (including `podPidsLimit`) → `extra_config` |
 | `containerRuntimeEndpoint` | `cri.cri_socket` | consumed by kubeadm `nodeRegistration.criSocket` |
 
 ### network → config.yaml cni
