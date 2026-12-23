@@ -8,6 +8,8 @@ Further reading:
 
 - [README.md](README.md) – user-facing intro.
 - [docs/en/framework/README.md](docs/en/framework/README.md) – writing custom playbooks.
+- [docs/en/reference/config.md](docs/en/reference/config.md) – complete `config.yaml` / cluster configuration reference.
+- [skills/kubekey/SKILL.md](skills/kubekey/SKILL.md) – agent skill for generating `config.yaml` and `inventory.yaml` from a user's requirements.
 
 ## 1. What is KubeKey?
 
@@ -44,7 +46,9 @@ kubekey/
 │   ├── const/                # Constants, scheme, workdir helpers
 │   └── utils/                # Small utilities
 ├── builtin/core/             # Embedded playbooks/roles (requires "builtin" tag)
+├── builtin/capkk/            # Embedded playbooks/roles for the Cluster API provider
 ├── plugins/                  # Optional community playbooks/roles
+├── skills/                   # Agent skills (kubekey: config.yaml / inventory.yaml generation)
 ├── config/                   # Generated CRDs, Helm charts, Kustomize
 ├── docs/                     # Documentation
 │   └── en/framework/         # User-facing framework docs
@@ -634,6 +638,48 @@ Prefer modifying existing code instead of introducing new abstractions.
 - Modules return `(stdout, stderr, err)` triples.
 - Controllers and built-in commands register via `init()` gated by build tags.
 - Templates use Go `text/template` + Sprig + custom functions in `pkg/converter/tmpl/`.
+
+### 4.6 Version Truth
+
+For every supported Kubernetes minor (v1.23 … v1.37), component versions are written down in four places that must stay aligned for the 12 tracked fields (`helm`, `etcd`, `crictl`, `docker`, `cridockerd`, `containerd`, `runc`, `calico`, `cilium`, `flannel`, `hybridnet`, `kubeovn`):
+
+| Place | Role |
+|-------|------|
+| `builtin/core/roles/defaults/vars/v<minor>.yaml` | Runtime source of truth, read by create / upgrade. |
+| `builtin/core/roles/defaults/defaults/main/10-download.yaml` | Image manifest keys (`download.images.<repo>.<version>`); defines what an artifact carries. |
+| `builtin/core/roles/defaults/templates/manifests.yaml` | Per-minor `$default_<component>_version` accumulators for packaging / pull. |
+| `builtin/core/defaults/config/v<minor>.yaml` | Defaults printed by `kk create config`. |
+
+Rules:
+
+- `manifests.yaml` values must equal `vars/` exactly and be existing keys in `10-download.yaml`; `defaults/config` values must equal `vars/`. A missing inner key renders an empty image section with no error, so drift produces a broken artifact silently.
+- Versions must not regress along the upgrade ladder defined by `defaultKubeUpgradePath` (`cmd/kk/app/options/builtin/upgrade.go`). Taking the newest upstream patch for one minor is wrong if the next minor would downgrade (the etcd v1.29 pin to v3.5.15 is intentional).
+- Guards (all `-tags builtin`): `test/builtin/core/version_truth_test.go` (`TestVersionTruthConsistency`, same minor across the four places); `test/builtin/core/upgrade_path_test.go` (`TestVersionLadderMonotonic` across adjacent minors, `TestValidateTerminalVersions` for user terminal pins). Run `go test -count=1 -tags builtin ./test/builtin/core/...`.
+- `docs/{en,zh}/installation/components.md` version tables mirror `vars/`; update them with the contract. `defaultKubeVersion` is `v1.37.0` at `cmd/kk/app/options/builtin/builtin.go:36`.
+- Adding a new version-bearing field means registering it in `trackedVersionFields` in `version_truth_test.go`.
+
+### 4.7 Shared CRDs and Driver Boundaries
+
+- `Inventory`, `Playbook`, `Config` (`api/core/v1`) and `Task` (`api/core/v1alpha1`) are shared API consumed by kubesphere-nexus, capkk and web-installer. Do not add driver-specific fields (e.g. `spec.capkk` / `status.capkk`, managed / dispatch / execution fields) to them; associate driver-owned resources through labels/annotations instead, with keys defined under `api/capkk/infrastructure` (see `api/capkk/infrastructure/v1beta1/capkk_annotations.go`).
+- Each driver marks objects it creates with the source annotation `kubekey.kubesphere.io/source` (`api/core/v1/source.go`: `SourceAnnotation`, `SourceCapkk`, `SourceKubesphereNexus`). The kubekey controller reconciles only objects carrying its own source, so a Playbook is never executed twice.
+- CAPKK ships as one Helm chart (`config/capkk/chart`) deploying both `capkk-controller-manager` and `kk-controller-manager`; do not add a separate kubekey chart for CAPKK.
+- Keep shared packages generic. `pkg/variable` must not branch on CAPKK environment variables (the runtime dir is supplied when the playbook config is constructed); the executor must not hardcode tag names such as `capkk_read_only` (express gating in the playbook and honour it generically).
+- Connector SSH auth is `password` or `private_key` / `private_key_content` only — no `password_file`. Redacted commands and SSH-only sensitive-file delivery are not PR features either: if needed they must be a uniform connector-level capability. Release clients in a single `defer` guarded by a success flag rather than repeating explicit `Close()` on each error path.
+- CAPKK defaults that operators may tune (resolved versions from `core.RenderDefaultConfig`, embedded config templates, volume paths, runtime dir, workload kubeconfig, managed-executor mode) belong in ConfigMaps, not Go constants or env-only lookups.
+- Avoid speculative additions, reordering of existing logic, or behaviour without a concrete need; broader protocols (managed execution, command redaction) belong in follow-up PRs.
+- Package names reflect one responsibility; avoid catch-all names like `util`.
+
+### 4.8 Template Pitfalls
+
+- Go template pipes pass the piped value as the **last** argument: `$x | len | le 1` is `le 1 (len $x)`, not `len(x) <= 1`. For comparisons over `len` use the function form, e.g. `ge (len $x) 2` / `lt (len $x) 2`.
+- `fileExists` fails on a nil argument; guard with `{{ .x | default "" | fileExists }}`.
+- A `when` value can be a string or a list; list entries are ANDed. Inherited conditions from role / block / parent block are cumulative.
+
+### 4.9 Cluster Configuration Invariants
+
+- Dual-stack: `cni.pod_cidr` and `cni.service_cidr` each hold one CIDR or a comma-separated pair with IPv4 first then IPv6; the two may list different families, but same-family ranges must not overlap. Node `internal_ipv4` / `internal_ipv6` must match the families of `cni.pod_cidr` (dual-stack: both addresses on every node; IPv4-only: `internal_ipv4` only; IPv6-only: `internal_ipv6` only), and node addresses must not fall inside the pod or service CIDRs. Pod and Service CIDRs cannot be changed after installation.
+- DNS: kubelet `--cluster-dns`, CoreDNS Corefile, NodeLocalDNS upstream and the CoreDNS Service IP (the third address of the service CIDR) must agree; NodeLocalDNS defaults to `169.254.25.10` and is disabled for pure IPv6.
+- Harbor: `image_registry.auth.registry` is `host[:port]/project`; the port participates in `http_port` / `https_port` derivation based on `plain_http`. Harbor's `secretkey` must be a 16-byte UTF-8 string.
 
 ## 5. Build & Test
 
