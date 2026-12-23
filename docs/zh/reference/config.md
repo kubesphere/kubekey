@@ -475,13 +475,17 @@ native:
   # sysctl -p /etc/sysctl.d/zz-kubekey.conf 应用。
   # "zz-" 前缀使该文件在字典序上排在所有 sysctl.d 文件之后（包括部分发行版用于
   # 让 /etc/sysctl.conf 参与启动加载的 /etc/sysctl.d/99-sysctl.conf 符号链接），
-  # 因此这里设置的键最终以 KubeKey 的值为准。可自由增删改键值。
+  # 因此这里设置的键最终以 KubeKey 的值为准。可自由增删改键值，但 Kubernetes 必需的
+  # 参数（见 cluster_require.required_sysctl：net.bridge.bridge-nf-call-arptables、
+  # net.bridge.bridge-nf-call-iptables、net.bridge.bridge-nf-call-ip6tables、
+  # net.ipv4.ip_forward、net.ipv4.conf.all.rp_filter、net.ipv4.conf.default.rp_filter、
+  # net.ipv6.conf.all.forwarding）为只读，始终由 KubeKey 写入
+  # /etc/sysctl.d/zz-kubekey.conf，通过配置或 --set 传入的值会被丢弃。
   sysctl:
     net.core.netdev_max_backlog: 65535  # 网卡接收队列中待处理数据包的最大数量
     net.core.rmem_max: 33554432  # 单个 socket 接收缓冲区上限（32 MiB）
     net.core.wmem_max: 33554432  # 单个 socket 发送缓冲区上限（32 MiB）
     net.core.somaxconn: 32768  # listen() 等待连接队列（backlog）的上限
-    net.bridge.bridge-nf-call-arptables: 1  # 桥接流量交由 arptables 处理（需加载 br_netfilter 模块）
     vm.max_map_count: 262144  # 单进程可创建的内存映射（mmap）区域上限
     vm.swappiness: 1  # 内核换出内存页的倾向，1 表示尽量不使用 swap
     vm.overcommit_memory: 1  # 内存分配策略，1 表示总是允许过量分配
@@ -494,9 +498,7 @@ native:
     kernel.hung_task_timeout_secs: 5  # 任务不可中断睡眠超过该秒数时记为 hung task
   # 仅在具有 IPv4 地址的节点上写入
   sysctl_ipv4:
-    net.bridge.bridge-nf-call-iptables: 1  # 桥接流量交由 iptables 处理（需加载 br_netfilter 模块）
     net.ipv4.tcp_tw_reuse: 0  # 是否允许复用 TIME_WAIT 连接发起新连接（1 允许，0 禁止）
-    net.ipv4.ip_forward: 1  # 开启 IPv4 转发（容器网络与路由必需）
     net.ipv4.ip_local_reserved_ports: 30000-32767  # 保留给应用的本地端口范围，不参与内核自动分配（避开 NodePort 默认范围）
     net.ipv4.tcp_max_syn_backlog: 1048576  # SYN 队列长度上限，即等待完成三次握手的连接数
     net.ipv4.neigh.default.gc_thresh1: 512  # ARP 邻居表条目少于该值时不触发垃圾回收
@@ -507,19 +509,15 @@ native:
     net.ipv4.tcp_max_orphans: 65535  # 系统内孤立 TCP socket（未关联用户文件句柄）的最大数量
     net.ipv4.udp_rmem_min: 131072  # UDP socket 接收缓冲区的最小字节数
     net.ipv4.udp_wmem_min: 131072  # UDP socket 发送缓冲区的最小字节数
-    net.ipv4.conf.all.rp_filter: 1  # 反向路径过滤策略，1 为严格模式（校验入接口与源路由一致）
-    net.ipv4.conf.default.rp_filter: 1  # 新建接口的反向路径过滤默认值
     net.ipv4.conf.all.arp_accept: 1  # 收到未请求的 gratuitous ARP 时是否在 ARP 表中创建条目
     net.ipv4.conf.default.arp_accept: 1  # 新建接口的 arp_accept 默认值
     net.ipv4.conf.all.arp_ignore: 1  # ARP 应答策略，1 表示仅当目标地址为入接口本地地址时才应答
     net.ipv4.conf.default.arp_ignore: 1  # 新建接口的 arp_ignore 默认值
   # 仅在具有 IPv6 地址的节点上写入
   sysctl_ipv6:
-    net.bridge.bridge-nf-call-ip6tables: 1  # 桥接流量交由 ip6tables 处理（需加载 br_netfilter 模块）
     net.ipv6.conf.all.disable_ipv6: 0  # 在已有接口上启用 IPv6（0 启用，1 禁用）
     net.ipv6.conf.default.disable_ipv6: 0  # 新建接口默认启用 IPv6
     net.ipv6.conf.lo.disable_ipv6: 0  # 在回环接口 lo 上启用 IPv6
-    net.ipv6.conf.all.forwarding: 1  # 开启 IPv6 转发（容器网络与路由必需）
     net.ipv6.conf.default.accept_dad: 0  # 新建接口禁用重复地址检测（DAD），地址可立即使用
     net.ipv6.route.max_size: 65536  # IPv6 路由缓存的最大条目数
     net.ipv6.neigh.default.retrans_time_ms: 1000  # IPv6 邻居发现（NDP）的重传间隔（毫秒）
@@ -552,7 +550,7 @@ native:
 | `native.localDNS` | 本地 DNS 解析文件列表（如 `/etc/hosts`），用于在安装期间提供临时域名解析。 |
 | `native.packages.debs` | 初始化时在每个节点安装的 Debian/Ubuntu 软件包，使用真实 `.deb` 包名。当 `kubernetes.kube_proxy.mode` 为 `nftables` 时会自动追加 `nftables`；当 inventory 中定义了非空的 `nfs` 组时，该组节点追加 `nfs-kernel-server`，其余节点追加 `nfs-common`。 |
 | `native.packages.rpms` | 初始化时在每个节点安装的 RHEL/CentOS 软件包，使用真实 RPM 包名（如 `conntrack-tools`）。当 `kubernetes.kube_proxy.mode` 为 `nftables` 时会自动追加 `nftables`；当 inventory 中定义了非空的 `nfs` 组时，所有节点追加 `nfs-utils`（该包同时提供 NFS 服务端与客户端）。 |
-| `native.sysctl` | 在所有节点上写入 `/etc/sysctl.d/zz-kubekey.conf` 的内核参数键值表（`key: value` 即 `key = value`）。文件名以 `zz-` 开头，在 sysctl.d 的字典序中排在最后，因此同名键以 KubeKey 的值为准，且不会修改 `/etc/sysctl.conf`。可自由增删改键值；键名只允许字母、数字、`_`、`.`、`/`、`-`，值必须是单行。 |
+| `native.sysctl` | 在所有节点上写入 `/etc/sysctl.d/zz-kubekey.conf` 的内核参数键值表（`key: value` 即 `key = value`）。文件名以 `zz-` 开头，在 sysctl.d 的字典序中排在最后，因此同名键以 KubeKey 的值为准，且不会修改 `/etc/sysctl.conf`。可自由增删改键值，但 Kubernetes 必需的参数（`cluster_require.required_sysctl`：`net.bridge.bridge-nf-call-arptables`、`net.bridge.bridge-nf-call-iptables`、`net.bridge.bridge-nf-call-ip6tables`、`net.ipv4.ip_forward`、`net.ipv4.conf.all.rp_filter`、`net.ipv4.conf.default.rp_filter`、`net.ipv6.conf.all.forwarding`）为只读，始终由 KubeKey 写入，通过配置或 `--set` 传入的值会被丢弃；键名只允许字母、数字、`_`、`.`、`/`、`-`，值必须是单行。 |
 | `native.sysctl_ipv4` | 与 `native.sysctl` 相同，但仅在具有 IPv4 地址的节点（`internal_ipv4` 非空）上写入。 |
 | `native.sysctl_ipv6` | 与 `native.sysctl` 相同，但仅在具有 IPv6 地址的节点（`internal_ipv6` 非空）上写入。 |
 | `native.limits` | 写入 `/etc/security/limits.d/99-kube.conf` 的 ulimit 键值表，键为 `<类型> <资源>`（`soft` 或 `hard` 加小写资源名，如 `soft nofile`、`hard nproc`），每个条目同时用于全部用户（`*`）与 `root`，取值须为 `unlimited`、`infinity` 或正整数。这些限制仅对登录会话生效，容器继承的文件描述符限制由 `cri.containerd.limit_nofile` 控制。 |

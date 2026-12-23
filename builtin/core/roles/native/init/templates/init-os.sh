@@ -42,18 +42,30 @@ mkdir -p /etc/sysctl.d
 cat > /etc/sysctl.d/zz-kubekey.conf <<'EOF'
 # Managed by KubeKey. Configure native.sysctl in the KubeKey config instead of
 # editing this file: it is rewritten whenever the node is initialized.
-{{- range $key, $value := .native.sysctl }}
+# Parameters required by Kubernetes come from cluster_require.required_sysctl
+# and are written last so they cannot be overridden by user configuration.
+{{- range $key, $value := .native.sysctl | default dict }}
 {{ $key }} = {{ $value }}
 {{- end }}
 {{- if .internal_ipv4 | empty | not }}
-{{- range $key, $value := .native.sysctl_ipv4 }}
+{{- range $key, $value := .native.sysctl_ipv4 | default dict }}
 {{ $key }} = {{ $value }}
 {{- end }}
 {{- end }}
 {{- if .internal_ipv6 | empty | not }}
-{{- range $key, $value := .native.sysctl_ipv6 }}
+{{- range $key, $value := .native.sysctl_ipv6 | default dict }}
 {{ $key }} = {{ $value }}
 {{- end }}
+{{- end }}
+# Required by Kubernetes (read-only)
+{{- range $key, $value := .cluster_require.required_sysctl.all | default dict }}
+{{ $key }} = {{ $value }}
+{{- end }}
+{{- range $key, $value := .cluster_require.required_sysctl.ipv4 | default dict }}
+{{ $key }} = {{ $value }}
+{{- end }}
+{{- range $key, $value := .cluster_require.required_sysctl.ipv6 | default dict }}
+{{ $key }} = {{ $value }}
 {{- end }}
 {{- if .security_enhancement }}
 kernel.panic = 10
