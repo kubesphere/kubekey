@@ -17,7 +17,7 @@
 
 | 文档 | 说明 |
 |------|------|
-| [模板语法 (101-syntax)](101-syntax.md) | Go template 与 Sprig、toYaml / fromYaml、ipInCIDR、自定义函数 |
+| [模板语法 (101-syntax)](101-syntax.md) | Go template 与 Sprig、toYaml / fromYaml、ipInCIDR / cidrContains、自定义函数 |
 | [变量 (201-variable)](201-variable.md) | 静态变量（inventory、全局配置、模板参数）与动态变量（gather_facts、register、set_fact） |
 
 ### 模块
