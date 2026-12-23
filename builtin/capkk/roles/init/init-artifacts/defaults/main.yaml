@@ -176,7 +176,7 @@ artifact:
         {{- else -}}
         https://github.com/projectcalico/calico/releases/download/{{ .calico_version }}/calicoctl-linux-arm64
         {{- end -}}
-    flannel: https://github.com/flannel-io/flannel/releases/download/{{ .fannel_version }}/flannel.tgz
+    flannel: https://github.com/flannel-io/flannel/releases/download/{{ .flannel_version }}/flannel.tgz
     cilium: https://helm.cilium.io/cilium-{{ .cilium_version }}.tgz
     ciliumcli:
       amd64: >-
