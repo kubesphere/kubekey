@@ -17,7 +17,7 @@ This document explains how to write and run custom playbook projects based on Ku
 
 | Document | Description |
 |----------|-------------|
-| [Template Syntax (101-syntax)](101-syntax.md) | Go template and Sprig, toYaml/fromYaml, ipInCIDR, custom functions |
+| [Template Syntax (101-syntax)](101-syntax.md) | Go template and Sprig, toYaml/fromYaml, ipInCIDR / cidrContains, custom functions |
 | [Variables (201-variable)](201-variable.md) | Static variables (inventory, global config, template params) and dynamic variables (gather_facts, register, set_fact) |
 
 ### Modules

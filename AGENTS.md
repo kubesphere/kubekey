@@ -440,7 +440,7 @@ Custom functions (`pkg/converter/tmpl/functions.go`), on top of Sprig:
 
 ```text
 toYaml / fromYaml / toToml
-ipInCIDR / ipFamily / isIP
+ipInCIDR / cidrContains / cidrsOverlap / ipFamily / isIP
 pow / subtractList
 fileExists / unquote / getStringSlice
 toLowerByteUnit
