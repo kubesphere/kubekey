@@ -3,7 +3,7 @@
   loop: >
     {{- $result := list -}}
     {{- range $arch := .download.arch }}
-      {{- range $version := $.download.etcd.etcd_version | default (list $.etcd.etcd_version) }}
+      {{- range $version := $.download.etcd.etcd_version | default (list $.etcd.etcd_version | compact) }}
         {{- $result = append $result (dict "arch" $arch "version" $version) -}}
       {{- end }}
     {{- end }}
@@ -20,7 +20,7 @@
   loop: >
     {{- $result := list -}}
     {{- range $arch := .download.arch }}
-      {{- range $version := $.download.kubernetes.kube_version | default (list $.kubernetes.kube_version) }}
+      {{- range $version := $.download.kubernetes.kube_version | default (list $.kubernetes.kube_version | compact) }}
         {{- $result = append $result (dict "arch" $arch "version" $version) -}}
       {{- end }}
     {{- end }}
@@ -37,7 +37,7 @@
   loop: >
     {{- $result := list -}}
     {{- range $arch := .download.arch }}
-      {{- range $version := $.download.kubernetes.kube_version | default (list $.kubernetes.kube_version) }}
+      {{- range $version := $.download.kubernetes.kube_version | default (list $.kubernetes.kube_version | compact) }}
         {{- $result = append $result (dict "arch" $arch "version" $version) -}}
       {{- end }}
     {{- end }}
@@ -54,7 +54,7 @@
   loop: >
     {{- $result := list -}}
     {{- range $arch := .download.arch }}
-      {{- range $version := $.download.kubernetes.kube_version | default (list $.kubernetes.kube_version) }}
+      {{- range $version := $.download.kubernetes.kube_version | default (list $.kubernetes.kube_version | compact) }}
         {{- $result = append $result (dict "arch" $arch "version" $version) -}}
       {{- end }}
     {{- end }}
@@ -71,7 +71,7 @@
   loop: >
     {{- $result := list -}}
     {{- range $arch := .download.arch }}
-      {{- range $version := $.download.cni.cni_plugins_version | default (list $.cni.cni_plugins_version) }}
+      {{- range $version := $.download.cni.cni_plugins_version | default (list $.cni.cni_plugins_version | compact) }}
         {{- $result = append $result (dict "arch" $arch "version" $version) -}}
       {{- end }}
     {{- end }}
@@ -88,7 +88,7 @@
   loop: >
     {{- $result := list -}}
     {{- range $arch := .download.arch }}
-      {{- range $version := $.download.kubernetes.helm_version | default (list $.kubernetes.helm_version) }}
+      {{- range $version := $.download.kubernetes.helm_version | default (list $.kubernetes.helm_version | compact) }}
         {{- $result = append $result (dict "arch" $arch "version" $version) -}}
       {{- end }}
     {{- end }}
@@ -105,7 +105,7 @@
   loop: >
     {{- $result := list -}}
     {{- range $arch := .download.arch }}
-      {{- range $version := $.download.cri.crictl_version | default (list $.cri.crictl_version) }}
+      {{- range $version := $.download.cri.crictl_version | default (list $.cri.crictl_version | compact) }}
         {{- $result = append $result (dict "arch" $arch "version" $version) -}}
       {{- end }}
     {{- end }}
@@ -123,7 +123,7 @@
   loop: >
     {{- $result := list -}}
     {{- range $arch := .download.arch }}
-      {{- range $version := $.download.cri.docker_version | default (list $.cri.docker_version) }}
+      {{- range $version := $.download.cri.docker_version | default (list $.cri.docker_version | compact) }}
         {{- $result = append $result (dict "arch" $arch "version" $version) -}}
       {{- end }}
     {{- end }}
@@ -145,7 +145,7 @@
   loop: >
     {{- $result := list -}}
     {{- range $arch := .download.arch }}
-      {{- range $version := $.download.cri.cridockerd_version | default (list $.cri.cridockerd_version) }}
+      {{- range $version := $.download.cri.cridockerd_version | default (list $.cri.cridockerd_version | compact) }}
         {{- $result = append $result (dict "arch" $arch "version" $version) -}}
       {{- end }}
     {{- end }}
@@ -168,7 +168,7 @@
   loop: >
     {{- $result := list -}}
     {{- range $arch := .download.arch }}
-      {{- range $version := $.download.cri.containerd_version | default (list $.cri.containerd_version) }}
+      {{- range $version := $.download.cri.containerd_version | default (list $.cri.containerd_version | compact) }}
         {{- $result = append $result (dict "arch" $arch "version" $version "static" false) -}}
         {{- if and ($version | trimPrefix "v" | regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+") ($version | trimPrefix "v" | semverCompare ">=1.7.0") }}
           {{- $result = append $result (dict "arch" $arch "version" $version "static" true) -}}
@@ -189,7 +189,7 @@
   loop: >
     {{- $result := list -}}
     {{- range $arch := .download.arch }}
-      {{- range $version := $.download.cri.runc_version | default (list $.cri.runc_version) }}
+      {{- range $version := $.download.cri.runc_version | default (list $.cri.runc_version | compact) }}
         {{- $result = append $result (dict "arch" $arch "version" $version) -}}
       {{- end }}
     {{- end }}
@@ -207,7 +207,7 @@
   loop: >
     {{- $result := list -}}
     {{- range $arch := .download.arch }}
-      {{- range $version := $.download.cni.calico_version | default (list $.cni.calico_version) }}
+      {{- range $version := $.download.cni.calico_version | default (list $.cni.calico_version | compact) }}
         {{- $result = append $result (dict "arch" $arch "version" $version) -}}
       {{- end }}
     {{- end }}
@@ -226,7 +226,7 @@
   loop: >
     {{- $result := list -}}
     {{- range $arch := .download.arch }}
-      {{- range $version := $.download.image_registry.docker_registry_version | default (list $.image_registry.docker_registry_version) }}
+      {{- range $version := $.download.image_registry.docker_registry_version | default (list $.image_registry.docker_registry_version | compact) }}
         {{- $result = append $result (dict "arch" $arch "version" $version) -}}
       {{- end }}
     {{- end }}
@@ -245,7 +245,7 @@
   loop: >
     {{- $result := list -}}
     {{- range $arch := .download.arch }}
-      {{- range $version := $.download.image_registry.dockercompose_version | default (list $.image_registry.dockercompose_version) }}
+      {{- range $version := $.download.image_registry.dockercompose_version | default (list $.image_registry.dockercompose_version | compact) }}
         {{- $result = append $result (dict "arch" $arch "version" $version) -}}
       {{- end }}
     {{- end }}
@@ -264,7 +264,7 @@
   loop: >
     {{- $result := list -}}
     {{- range $arch := .download.arch }}
-      {{- range $version := $.download.image_registry.harbor_version | default (list $.image_registry.harbor_version) }}
+      {{- range $version := $.download.image_registry.harbor_version | default (list $.image_registry.harbor_version | compact) }}
         {{- $result = append $result (dict "arch" $arch "version" $version) -}}
       {{- end }}
     {{- end }}
@@ -283,7 +283,7 @@
   loop: >
     {{- $result := list -}}
     {{- range $arch := .download.arch }}
-      {{- range $version := $.download.image_registry.keepalived_version | default (list $.image_registry.keepalived_version) }}
+      {{- range $version := $.download.image_registry.keepalived_version | default (list $.image_registry.keepalived_version | compact) }}
         {{- $result = append $result (dict "arch" $arch "version" $version) -}}
       {{- end }}
     {{- end }}
