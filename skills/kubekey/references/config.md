@@ -1,683 +1,128 @@
-# Config Complete Configuration Reference
+# Config File Reference
 
-Config file defines all cluster configuration options.
+`config.yaml` is a `kind: Config` resource carrying cluster-level settings. Generate the baseline with `kk create config --with-kubernetes v1.37.0 -o config.yaml` and edit only what the user asked for.
+
+Full documentation: [docs/en/reference/config.md](../../../docs/en/reference/config.md) (Chinese: [docs/zh/reference/config.md](../../../docs/zh/reference/config.md)). Per-version defaults: `builtin/core/defaults/config/v<major.minor>.yaml`.
 
 ## Basic Structure
 
 ```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
+apiVersion: kubekey.kubesphere.io/v1
 kind: Config
 spec:
-  # Cluster parameter constraints
-  cluster_require:
-    # etcd WAL fsync max latency (nanoseconds)
-    etcd_disk_wal_fysnc_duration_seconds: 10000000
-    # Allow installation on unsupported distributions
-    allow_unsupported_distribution_setup: false
-    # Supported operating systems
-    supported_os_distributions:
-      - ubuntu
-      - centos
-      - kylin
-      - rocky
-    # Required network plugins
-    require_network_plugin: ['calico', 'flannel', 'cilium', 'kubeovn']
-    # Minimum Kubernetes version
-    kube_version_min_required: v1.23.0
-    # Minimum memory requirements (MB)
-    minimal_master_memory_mb: 1024
-    minimal_node_memory_mb: 512
-    # Supported deployment types
-    require_etcd_deployment_type: ['internal', 'external']
-    require_container_manager: ['docker', 'containerd']
-    # Supported CPU architectures
-    supported_architectures:
-      - amd64
-      - x86_64
-      - arm64
-      - aarch64
-    # Minimum kernel version
-    min_kernel_version: 4.9.17
-
-  # Working directory
-  work_dir: /root/kubekey
-  tmp_dir: /tmp/kubekey
-
-  # Zone (set to "cn" for domestic sources in China)
-  zone: ""
-
-  # Security enhancement
-  security_enhancement: false
-
-  # Audit logging
-  audit: false
-
-  # Cleanup options when deleting nodes
-  delete:
-    cri: false
-    etcd: false
-    dns: false
-    image_registry: false
-    data: false
-
-  # Certificate configuration
-  certs:
-    ca:
-      date: 87600h
-      gen_cert_policy: IfNotPresent
-    kubernetes_ca:
-      date: 87600h
-      gen_cert_policy: IfNotPresent
-    front_proxy_ca:
-      date: 87600h
-      gen_cert_policy: IfNotPresent
-    etcd:
-      date: 87600h
-      gen_cert_policy: IfNotPresent
-    image_registry:
-      date: 87600h
-      gen_cert_policy: IfNotPresent
-
-  # Image registry configuration
-  image_registry:
-    type: ""  # harbor, docker-registry
-    ha_vip: ""
-    auth:
-      registry: ""
-      username: ""
-      password: ""
-
-  # OS configuration
-  native:
-    ntp:
-      servers:
-        - "cn.pool.ntp.org"
-      enabled: true
-    timezone: Asia/Shanghai
-    nfs:
-      share_dir:
-        - /share/
-    set_hostname: true
-    localDNS:
-      - /etc/hosts
-```
-
-## Kubernetes Configuration
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
+  zone: ""                    # "cn" prioritizes domestic download sources
   kubernetes:
-    # Cluster name
-    cluster_name: kubekey
-
-    # Image repository
-    image_repository: "{{ .image_registry.k8sio_registry }}"
-
-    # Pause image
-    sandbox_image:
-      registry: "{{ .image_registry.k8sio_registry }}"
-      repository: "pause"
-
-    # kube-apiserver configuration
-    apiserver:
-      port: 6443
-      certSANs: []
-      extra_args:
-        # feature-gates: ExpandCSIVolumes=true,CSIStorageCapacity=true
-
-    # kube-controller-manager configuration
-    controller_manager:
-      extra_args:
-        cluster-signing-duration: 87600h
-
-    # kube-scheduler configuration
-    scheduler:
-      extra_args: {}
-
-    # kube-proxy configuration
-    kube_proxy:
-      manage:
-        enabled: false
-      mode: "ipvs"  # ipvs, iptables
-      config:
-        iptables:
-          masqueradeAll: false
-          masqueradeBit: 14
-          minSyncPeriod: 0s
-          syncPeriod: 30s
-
-    # kubelet configuration
-    kubelet:
-      max_pods: 110
-      container_log_max_size: 5Mi
-      container_log_max_files: 3
-      extra_args:
-        housekeeping-interval: 10s
-      extra_config:
-        nodeStatusUpdateFrequency: 10s
-        podPidsLimit: 4096
-        kubeReserved:
-          cpu: 200m
-          memory: 250Mi
-        systemReserved:
-          cpu: 200m
-          memory: 250Mi
-        evictionHard:
-          memory.available: 5%
-          pid.available: 10%
-        evictionSoft:
-          memory.available: 10%
-        evictionSoftGracePeriod:
-          memory.available: 2m
-        serializeImagePulls: false
-        maxParallelImagePulls: 5
-
-    # Control plane endpoint
-    control_plane_endpoint:
-      host: lb.kubesphere.local
-      port: 6443
-      type: local  # local, kube-vip, haproxy
-      local:
-        address: ""
-      kube_vip:
-        address: ""
-        mode: ARP
-      haproxy:
-        address: 127.0.0.1
-        health_port: 8081
-
-    # Certificate configuration
-    certs:
-      ca_cert: ""
-      ca_key: ""
-      front_proxy_cert: ""
-      front_proxy_key: ""
-      # Asymmetric encryption algorithm for the keys and certificates generated by kubeadm
-      # (RSA-2048, RSA-3072, RSA-4096, ECDSA-P256 or ECDSA-P384; ECDSA-P384 requires Kubernetes >= 1.34).
-      # Only effective on Kubernetes >= 1.31 (kubeadm v1beta4); empty omits the field (kubeadm default: RSA-2048).
-      # Note: with external etcd, the etcd CA is the kk-generated root CA (etcd.ca_file, RSA-2048 only)
-      # and is not affected by this setting; with internal etcd it is generated by kubeadm and follows it.
-      encryption_algorithm: ""
-      # Validity periods of the certificates generated by kubeadm (duration format).
-      # Only effective on Kubernetes >= 1.31 (kubeadm v1beta4); empty omits the field.
-      certificate_validity_period: 8760h       # non-CA certificates, kubeadm default
-      ca_certificate_validity_period: 87600h   # CA certificates, kubeadm default (requires ca_cert empty)
-      renew: true
-
-    # Custom patches
-    patches: []
-
-    # Skip kubeadm phases
-    skip_phases: []
-```
-
-### kube-apiserver extra_args Example
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  kubernetes:
-    apiserver:
-      extra_args:
-        feature-gates: ExpandCSIVolumes=true,CSIStorageCapacity=true
-        anonymous-auth: "false"
-        enable-admission-plugins: NodeRestriction,ServiceAccount
-        default-not-ready-toleration-seconds: "300"
-        default-unreachable-toleration-seconds: "300"
-```
-
-### kube-controller_manager extra_args Example
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  kubernetes:
-    controller_manager:
-      extra_args:
-        cluster-signing-duration: 87600h
-        feature-gates: ExpandCSIVolumes=true,CSIStorageCapacity=true
-        terminated-pod-gc-period: "30s"
-```
-
-### kubelet extra_args Example
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  kubernetes:
-    kubelet:
-      extra_args:
-        container-log-max-files: "3"
-        container-log-max-size: "5Mi"
-        max-pods: "110"
-        pod-pids_limit: "10000"
-        housekeeping-interval: 10s
-```
-
-### kubelet extra_config Example
-
-`extra_config` merges arbitrary `KubeletConfiguration` fields into the generated kubelet config; it is deep-merged with the defaults (`nodeStatusUpdateFrequency`, `podPidsLimit`, `kubeReserved`, `systemReserved`, `evictionHard`, `evictionSoft`, `evictionSoftGracePeriod`, `serializeImagePulls`, `maxParallelImagePulls`). `maxParallelImagePulls` is dropped on Kubernetes < 1.27 (the field was added in 1.27), and values greater than 1 require `serializeImagePulls: false`.
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  kubernetes:
-    kubelet:
-      extra_config:
-        nodeStatusUpdateFrequency: 30s
-        serializeImagePulls: false
-        maxParallelImagePulls: 4
-```
-
-## CNI Network Configuration
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  cni:
-    # Network plugin: calico, cilium, flannel, kubeovn
-    type: calico
-
-    # Pod CIDR
-    pod_cidr: 10.233.64.0/18
-    ipv4_mask_size: 24
-    ipv6_mask_size: 64
-
-    # Service CIDR
-    service_cidr: 10.233.0.0/18
-
-    # Multi-CNI: multus, spiderpool
-    multi_cni: "none"
-```
-
-### Different CNI Plugin Configurations
-
-#### Calico
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  cni:
-    type: calico
-    pod_cidr: 10.233.64.0/18
-    service_cidr: 10.233.0.0/18
-    ipv4_mask_size: 24
-```
-
-#### Flannel
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  cni:
-    type: flannel
-    pod_cidr: 10.233.64.0/18
-    service_cidr: 10.233.0.0/18
-```
-
-#### Cilium
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  cni:
-    type: cilium
-    pod_cidr: 10.233.64.0/18
-    service_cidr: 10.233.0.0/18
-```
-
-#### Kube-OVN
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  cni:
-    type: kubeovn
-    pod_cidr: 10.233.64.0/18
-    service_cidr: 10.233.0.0/18
-    ipv4_mask_size: 24
-```
-
-## CRI Container Runtime Configuration
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  cri:
-    # Container runtime: containerd, docker
-    container_manager: containerd
-
-    # Cgroup driver: systemd, cgroupfs
-    cgroup_driver: systemd
-
-    # Registry configuration
-    registry:
-      mirrors:
-        - https://registry-1.docker.io
-        - https://mirror.gcr.io
-      insecure_registries: []
-      auths: []
-      # Example:
-      # auths:
-      #   - registry: docker.io
-      #     username: MyDockerAccount
-      #     password: my_password
-      #     skip_tls_verify: true
-    skip_tls_verify: false
-```
-
-### containerd Additional Configuration
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
+    kube_version: v1.37.0
   cri:
     container_manager: containerd
-    containerd:
-      version: "3.9"
-      # Additional registry mirrors
-      registry:
-        mirrors:
-          - "https://docker.m.daocloud.io"
-```
-
-## etcd Configuration
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  etcd:
-    # Deployment type: internal, external
-    deployment_type: external
-    port: 2379
-    peer_port: 2380
-    env:
-      election_timeout: 5000
-      heartbeat_interval: 250
-      compaction_retention: 8
-      snapshot_count: 10000
-      data_dir: /var/lib/etcd
-      token: k8s_etcd
-
-    # Backup configuration (internal type only)
-    backup:
-      backup_dir: /var/lib/etcd-backup
-      keep_backup_number: 5
-      etcd_backup_script: "backup.sh"
-      on_calendar: "*-*-* *:00/30:00"
-
-    # Performance tuning
-    performance: false
-    traffic_priority: false
-```
-
-### external etcd Configuration
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  etcd:
-    deployment_type: external
-    # Need to configure etcd nodes in inventory
-    # External etcd cluster needs to be prepared in advance
-```
-
-### internal etcd Configuration (managed by kubekey)
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  etcd:
-    deployment_type: internal
-    # Data directory
-    env:
-      data_dir: /var/lib/etcd
-    # Auto backup
-    backup:
-      backup_dir: /var/lib/etcd-backup
-      keep_backup_number: 5
-```
-
-## DNS Configuration
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  dns:
-    # Cluster domain
-    domain: cluster.local
-
-    # NodeLocalDNS
-    nodelocaldns:
-      enabled: true
-      ip: 169.254.25.10
-
-    # CoreDNS
-    coredns:
-      dns_etc_hosts: []
-      zone_configs:
-        - zones: [".:53"]
-          additional_configs:
-            - errors
-            - ready
-            - prometheus :9153
-            - loop
-            - reload
-            - loadbalance
-          cache: 30
-          kubernetes:
-            zone: ""
-          forward:
-            - from: "."
-              to: ["/etc/resolv.conf"]
-              except: []
-              force_tcp: false
-              prefer_udp: false
-              max_concurrent: 1000
-```
-
-### Custom DNS Forwarding
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  dns:
-    domain: cluster.local
-    coredns:
-      zone_configs:
-        - zones: [".:53"]
-          forward:
-            - from: "."
-              to: ["/etc/resolv.conf"]
-            - from: "example.com"
-              to: ["10.0.0.1:53"]
-```
-
-## Storage Class Configuration
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  storage_class:
-    # Local storage
-    local:
-      enabled: true
-      default: true
-      path: /var/openebs/local
-
-    # NFS storage
-    nfs:
-      enabled: false
-      default: false
-      server: ""
-      path: /share/kubernetes
-```
-
-### Enable NFS Storage
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  storage_class:
-    nfs:
-      enabled: true
-      default: false
-      server: 192.168.1.100
-      path: /share/kubernetes
-```
-
-### Disable Local Storage
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  storage_class:
-    local:
-      enabled: false
-      default: false
-```
-
-## Image Registry Configuration
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  image_registry:
-    # Install type: harbor, docker-registry (empty means no installation)
-    type: harbor
-    
-    # HA VIP (high availability mode)
-    ha_vip: ""
-    
-    auth:
-      # Registry address
-      registry: my-registry.example.com
-      # Authentication
-      username: admin
-      password: Harbor12345
-```
-
-### Harbor Configuration Example
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  image_registry:
-    type: harbor
-    auth:
-      registry: harbor.kubesphere.local
-      username: admin
-      password: Harbor12345
-```
-
-### Docker Registry Configuration Example
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  image_registry:
-    type: docker-registry
-    auth:
-      registry: registry.kubesphere.local
-      username: admin
-      password: Reg12345
-```
-
-## Security Enhancement Configuration
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-spec:
-  # Enable security enhancement
-  security_enhancement: true
-  
-  # Enable audit logging
-  audit: true
-```
-
-## Complete Minimal Configuration Example
-
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-metadata:
-  name: config
-spec:
-  kubernetes:
-    version: v1.33.7
   cni:
     type: calico
-    pod_cidr: 10.233.64.0/18
-    service_cidr: 10.233.0.0/18
-  cri:
-    container_manager: containerd
-  etcd:
-    deployment_type: external
-  storage_class:
-    local:
-      enabled: true
-      default: true
-      path: /var/openebs/local
 ```
 
-## High Availability Configuration Example
+`apiVersion` is always `kubekey.kubesphere.io/v1`; `kind` is `Config`. Everything under `spec` is free-form YAML, so fields not present in the template are not supported — check the docs before adding one.
 
-```yaml
-apiVersion: kubekey.kubesphere.io/v1alpha2
-kind: Config
-metadata:
-  name: ha-config
-spec:
-  kubernetes:
-    version: v1.33.7
-    control_plane_endpoint:
-      host: lb.kubesphere.local
-      port: 6443
-      type: kube-vip
-      kube_vip:
-        address: 192.168.1.100
-        mode: ARP
-  cni:
-    type: calico
-    pod_cidr: 10.233.64.0/18
-    service_cidr: 10.233.0.0/18
-  cri:
-    container_manager: containerd
-  etcd:
-    deployment_type: internal
-    backup:
-      backup_dir: /var/lib/etcd-backup
-      keep_backup_number: 5
-  image_registry:
-    type: harbor
-    ha_vip: 192.168.1.101
-    auth:
-      registry: harbor.kubesphere.local
-      username: admin
-      password: Harbor12345
-```
+## Common Fields
+
+### Main (`01-main.yaml`)
+
+| Field | Meaning |
+|-------|---------|
+| `work_dir` | Root working directory (default `/root/kubekey`). |
+| `tmp_dir` | Temporary directory (default `/tmp/kubekey`). |
+| `zone` | `"cn"` selects domestic mirror sources. |
+| `security_enhancement` | Enable hardened kernel params and `security.tls_cipher_suites`. |
+| `security.tls_cipher_suites` | Comma-separated TLS cipher suites shared by kube-apiserver, controller-manager, scheduler, kubelet and etcd. |
+| `audit` | Enable Kubernetes audit logging. |
+| `delete.{cri,etcd,dns,image_registry,data}` | Cleanup switches when removing nodes. |
+| `image_manifests` | Extra container images pushed to the private registry. |
+
+### Kubernetes (`03-kubernetes.yaml`)
+
+| Field | Meaning |
+|-------|---------|
+| `kubernetes.kube_version` | Target Kubernetes version; must be a supported minor (v1.23 … v1.37). |
+| `kubernetes.control_plane_endpoint.type` | HA mode: `local`, `kube-vip`, `haproxy`. |
+| `kubernetes.control_plane_endpoint.host` / `port` | Stable control-plane access address and port (default 6443). |
+| `kubernetes.control_plane_endpoint.local.address` | Optional external LB address for `type: local`. |
+| `kubernetes.control_plane_endpoint.kube_vip.address` / `mode` | VIP address and `ARP`/`BGP` for `type: kube-vip`. |
+| `kubernetes.control_plane_endpoint.haproxy.health_port` | HAProxy health check port (default `8081`). |
+| `kubernetes.custom_labels` | Labels applied to cluster nodes after init. |
+| `kubernetes.kubelet.max_pods` | Maximum pods per node (default 110). |
+| `kubernetes.kubelet.container_log_max_size` / `container_log_max_files` | Container log rotation size (default `5Mi`) and retained file count (default 3). |
+| `kubernetes.kubelet.extra_args` | Extra kubelet CLI flags, rendered into `nodeRegistration.kubeletExtraArgs`; keys are flag names without the leading `--` (e.g. `housekeeping-interval: 10s`). Use only for flags with no `KubeletConfiguration` field. |
+| `kubernetes.kubelet.extra_config` | Arbitrary `KubeletConfiguration` fields deep-merged into the generated kubelet config (defaults include `nodeStatusUpdateFrequency: 10s`, `podPidsLimit: 4096`, `kubeReserved`/`systemReserved` cpu 200m/memory 250Mi, `evictionHard`, `evictionSoft`, `evictionSoftGracePeriod`, `serializeImagePulls: false`, `maxParallelImagePulls: 5`). Fields already rendered from other items (`maxPods`, `containerLogMaxSize`, `containerLogMaxFiles`, `clusterDomain`) must not be repeated here. `maxParallelImagePulls` is dropped on Kubernetes < 1.27, and values > 1 require `serializeImagePulls: false`. |
+
+HA notes: use a DNS name or VIP as `host`; at least 3 control-plane and 3 etcd nodes for HA. Details in `docs/en/installation/high-availability.md`.
+
+### CNI (`04-cni.yaml`)
+
+| Field | Meaning |
+|-------|---------|
+| `cni.type` | `calico`, `cilium`, `flannel`, `kubeovn`, `other`. |
+| `cni.multi_cni` | `multus`, `spiderpool`, or `none`. |
+| `cni.pod_cidr` | Pod CIDR; for dual-stack give two CIDRs, IPv4 first. |
+| `cni.service_cidr` | Service CIDR; for dual-stack give two CIDRs, IPv4 first. |
+
+Dual-stack: each of `cni.pod_cidr` and `cni.service_cidr` is either one CIDR or a comma-separated pair with IPv4 first then IPv6 (e.g. `10.233.64.0/18,fd00:10:233:64::/64`). The two fields may list different families, but same-family ranges must not overlap. Node addresses must match the families of `cni.pod_cidr`: a dual-stack cluster needs both `internal_ipv4` and `internal_ipv6` on every node, an IPv4-only cluster only `internal_ipv4`, an IPv6-only cluster only `internal_ipv6`. No node address may fall inside the pod or service CIDR. Pod/Service CIDRs cannot change after installation.
+
+### CRI (`04-cri.yaml`)
+
+| Field | Meaning |
+|-------|---------|
+| `cri.container_manager` | `containerd` (default) or `docker`. |
+
+### etcd (`04-etcd.yaml`)
+
+| Field | Meaning |
+|-------|---------|
+| `etcd.deployment_type` | `external` (default: etcd deployed standalone on the `etcd` group) or `internal` (etcd as static pods managed by kubeadm). |
+| `etcd.port` / `peer_port` | Client and peer ports; defaults `2379` / `2380`. |
+| `etcd.backup.*` | Backup directory, retention count, script name and systemd `on_calendar` schedule. |
+
+With `external`, the `etcd` inventory group must list the etcd nodes (typically the control-plane nodes).
+
+### DNS (`05-dns.yaml`)
+
+| Field | Meaning |
+|-------|---------|
+| `dns.nodelocaldns.enabled` | Enable NodeLocalDNS (default `true`; disabled for pure IPv6). |
+| `dns.coredns.*` | CoreDNS image tag and related settings. |
+
+### Storage Class (`05-storage_class.yaml`)
+
+| Field | Meaning |
+|-------|---------|
+| `storage_class.local.enabled` / `default` | Local storage class switch and default flag. |
+| `storage_class.nfs.enabled` | NFS storage class. |
+
+### Image Registry (`02-image_registry.yaml`)
+
+| Field | Meaning |
+|-------|---------|
+| `image_registry.type` | `harbor`, `docker-registry`, or `""` (use an existing registry, no installation). |
+| `image_registry.auth.registry` | Registry address as `host[:port]/project`. |
+| `image_registry.auth.plain_http` | Use HTTP instead of HTTPS. |
+| `image_registry.auth.username` / `password` | Registry login credentials. |
+| `image_registry.ha_vip` | Virtual IP when running a multi-node HA registry. |
+
+When `type` is set, the `image_registry` inventory group names the registry nodes. Harbor's `secretkey` must be a 16-byte UTF-8 string. With Harbor, `http_port` / `https_port` derive from the port in `auth.registry` and `plain_http`.
+
+### Certificates (`02-certs.yaml`)
+
+| Field | Meaning |
+|-------|---------|
+| `certs.<ca>.date` | Certificate validity duration (default `87600h`). |
+| `certs.<ca>.gen_cert_policy` | Regeneration policy (`IfNotPresent`). |
+
+`<ca>` is one of `ca`, `kubernetes_ca`, `front_proxy_ca`, `etcd`, `image_registry`.
+
+## Validation Checklist
+
+1. `apiVersion: kubekey.kubesphere.io/v1`, `kind: Config`.
+2. `kubernetes.kube_version` is one of v1.23 … v1.37 and has a matching template file.
+3. Inventory groups referenced by enabled features exist (`etcd` when `deployment_type: external`, `image_registry` when a registry is installed, `nfs` when used).
+4. Node addresses match the address families of `cni.pod_cidr`, none of them falls inside `cni.pod_cidr` or `cni.service_cidr`, and the two CIDRs do not overlap within the same family.
+5. `image_registry.auth.registry` is `host[:port]/project` and its port matches `plain_http` derivation.
+6. All fields exist in the per-version template or `docs/en/reference/config.md`.
+
+See also: [inventory.md](inventory.md) for node and group definitions.

@@ -1,357 +1,138 @@
 ---
 name: kubekey
 description: |
-  KubeKey (kk) Usage Guide. For Kubernetes cluster lifecycle management including creation, scaling and deletion.
-  Use this skill whenever the user mentions kubekey, kk commands, cluster setup, cluster management, adding nodes,
-  deleting nodes, creating inventory files, configuring clusters, installing Kubernetes, or deploying K8s.
-  Also use this skill when the user asks about inventory.yaml, config.yaml formats, CNI configuration, container runtime setup,
-  offline installation, or artifact operations. Provides detailed guidance on kk subcommand usage, config file formats, inventory structure and common workflows.
+  Generate KubeKey (kk) v4 configuration files from a user's natural-language description of a Kubernetes cluster.
+  Use this skill whenever the user asks to generate, write, edit, or validate a kubekey config.yaml or inventory.yaml:
+  describing cluster nodes, SSH access, control-plane/worker/etcd roles, high availability, Kubernetes version,
+  CNI (calico/cilium/flannel/kubeovn), container runtime (containerd/docker), image registry, storage class,
+  dual-stack networking, or asking "帮我生成 kk 配置 / 根据节点信息写 inventory 和 config".
+  This skill only covers config.yaml and inventory.yaml creation; for other kk commands or troubleshooting point to docs/.
 ---
 
-# KubeKey Skill
+# KubeKey Configuration Generation
 
-KubeKey is a lightweight Kubernetes cluster lifecycle management tool for creating, scaling and deleting clusters.
+Generate two KubeKey v4 resources from the user's description:
 
-## Installation
+- `inventory.yaml` — `kind: Inventory`: nodes, SSH/local connectors, host variables, group membership.
+- `config.yaml` — `kind: Config`: cluster-level software and settings (Kubernetes version, CNI, CRI, registry, storage, DNS…).
 
-### Binary Installation
+Scope boundary: this skill covers **generating and validating `config.yaml` / `inventory.yaml`**. For installation steps, `kk` command reference, upgrading, troubleshooting etc., refer the user to `docs/en/installation/` and `docs/en/reference/config.md` (the docs are the user manual).
 
-```bash
-# Linux/macOS - Latest version (stable)
-curl -sfL https://get-kk.kubesphere.io | KK_ONLY=true sh -
+## 1. Collect requirements
 
-# Download a specific pre-release version (e.g., v4.0.5)
-# The get-kk script may not include pre-releases. Use the GitHub release directly:
-curl -sfL https://github.com/kubesphere/kubekey/releases/download/v4.0.5/downloadKubekey.sh | KK_ONLY=true sh -
+Ask only for what the user did not provide; everything else stays at the default of the chosen Kubernetes version.
 
-# China mirror (faster in China)
-curl -sfL https://get-kk.kubesphere.io | KK_ONLY=true KKZONE=cn sh -
-```
+| Item | Needed |
+|------|--------|
+| Nodes | host names, IPs, roles (control-plane / worker / etcd / image registry / nfs) |
+| Connection | SSH user, port, password or private key path; or `localhost` local connector |
+| Kubernetes version | default is the repo default (`v1.37.0`); must be a supported minor with a defaults file |
+| CNI | default `calico`; optional `cilium`, `flannel`, `kubeovn`, `other` |
+| Container runtime | default `containerd`; optional `docker` |
+| HA | `control_plane_endpoint.type`: `local`, `kube-vip`, `haproxy` |
+| Optional | `zone: cn`, private registry (harbor / docker-registry), storage class (local / nfs), dual-stack, NodeLocalDNS, CoreDNS settings |
 
-**Windows**: Use [WSL](https://docs.microsoft.com/en-us/windows/wsl/) or download from [GitHub Releases](https://github.com/kubesphere/kubekey/releases)
+Never invent IP addresses, hostnames, or credentials. If the user gave no node information, produce the default template using `localhost` or leave commented placeholders and say prominently which fields the user must fill.
 
-The script downloads `kk` binary to current directory. Move it to a directory in your `$PATH`:
+## 2. Generate the baseline templates
 
-```bash
-# Move to /usr/local/bin
-sudo mv kk /usr/local/bin/
-
-# Verify
-kk version
-```
-
-## Quick Start
-
-### 1. Basic Cluster Creation Flow
-
-```bash
-# Step 1: Create inventory file (defines nodes)
-kk create inventory -o inventory.yaml
-
-# Step 2: Create config file (defines software: K8s version, network, storage, etc.)
-# --with-kubernetes: Specify Kubernetes version (run 'kk create config --help' to see the default)
-kk create config --with-kubernetes v1.33.7 -o config.yaml
-
-# Step 3: Create cluster
-# Method 1: Use config.yaml file
-kk create cluster -i inventory.yaml -c config.yaml
-
-# Method 2: Use default config for K8s version (no config.yaml file generated)
-kk create cluster -i inventory.yaml --with-kubernetes v1.33.7
-```
-
-### kk create config Command
-
-Generates default config.yaml with cluster software configuration (K8s version, network, storage, etc.).
-
-**Common Parameters:**
-
-| Parameter | Description | Example |
-|-----------|-------------|---------|
-| `--with-kubernetes` | Specify Kubernetes version | `--with-kubernetes v1.33.7` |
-| `-o, --output` | Output file path | `-o config.yaml` |
-
-**Generated Config Structure:**
-- `kubernetes`: K8s version, cluster name, API Server, etc.
-- `cni`: CNI plugin, Pod/Service CIDR
-- `cri`: Container runtime configuration
-- `storage`: Storage class configuration
-- `image_registry`: Image registry configuration
-
-### kk create inventory Command
-
-Generates default inventory.yaml file.
-
-**Parameters:**
-
-| Parameter | Description | Example |
-|-----------|-------------|---------|
-| `-o, --output` | Output file path | `-o inventory.yaml` |
-
-The generated inventory contains template nodes that need to be edited with actual node information.
-
-### kk create cluster Command
-
-Creates cluster based on inventory and config.
-
-Two methods:
-1. `kk create cluster -i inventory.yaml -c config.yaml` - Use config file
-2. `kk create cluster -i inventory.yaml --with-kubernetes v1.33.7` - Use default config for K8s version (no file generated)
-
-**Common Parameters:**
-
-| Parameter | Description |
-|-----------|-------------|
-| `-i, --inventory` | Inventory file path |
-| `-c, --config` | Config file path |
-| `--with-kubernetes` | Specify K8s version directly (uses default config, no file generated) |
-| `-f, --force` | Force execution (overwrite existing config) |
-| `-v` | Log level (klog mechanism, higher number = more verbose) |
-
-## Inventory File
-
-For detailed format and examples, see: `references/inventory.md`
-
-Includes:
-- Complete inventory examples
-- SSH/local connector configuration
-- Host variables (IP, labels, taints)
-- Group definitions
-- HA cluster multi-node examples
-
-## Complete Config Reference
-
-For detailed configuration, see: `references/config.md`
-
-Includes:
-- Basic structure (cluster_require, certs, image_registry, native)
-- Kubernetes configuration (apiserver, controller-manager, scheduler, kubelet, kube-proxy)
-- CNI network configuration (calico, cilium, flannel, kubeovn)
-- CRI container runtime configuration
-- etcd configuration (internal/external)
-- DNS configuration (CoreDNS, NodeLocalDNS)
-- Storage class configuration (local, nfs)
-- Image registry configuration (harbor, docker-registry)
-- Complete configuration examples
-
-## Command Reference
-
-### Generate Config
-
-```bash
-# Generate node config (defines hosts, SSH connections, node roles, etc.) - defines cluster spec
-kk create inventory -o inventory.yaml
-
-# Generate software config (defines K8s version, network plugin, storage, etc.)
-kk create config --with-kubernetes v1.33.7 -o config.yaml
-```
-
-### Init (optional, can be merged into create cluster)
-
-```bash
-# Initialize OS environment (install dependencies, configure network, etc.)
-kk init os -i inventory.yaml -c config.yaml
-
-# Install private image registry
-kk init registry -i inventory.yaml -c config.yaml
-
-# Node precheck
-kk precheck -i inventory.yaml -c config.yaml
-# Can specify check items: etcd, os, network, cri, nfs
-kk precheck etcd os network cri nfs -i inventory.yaml -c config.yaml
-```
-
-### Create Cluster
-
-```bash
-# Method 1: Use config.yaml file
-kk create cluster -i inventory.yaml -c config.yaml
-
-# Method 2: Use default config for K8s version (no config.yaml file generated)
-kk create cluster -i inventory.yaml --with-kubernetes v1.33.7
-```
-
-### Add Nodes
-
-Step 1: Define new node in inventory.yaml hosts section
-
-Step 2: Add to corresponding groups
-```bash
-# Method 1: Add nodes directly in inventory.yaml groups
-kk add nodes -i inventory.yaml -c config.yaml
-
-# Method 2: Add nodes via command line parameters
-kk add nodes -i inventory.yaml -c config.yaml --control-plane node2,node3 --worker node4,node5
-```
-
-### Delete Nodes
-
-```bash
-kk delete nodes node1 node2 -i inventory.yaml -c config.yaml
-```
-
-### Update Certificates
-
-```bash
-kk certs renew -i inventory.yaml -c config.yaml
-```
-
-### Delete Cluster
-
-```bash
-kk delete cluster -i inventory.yaml -c config.yaml
-```
-
-### Offline Installation (Artifact)
-
-For air-gapped environments, use artifact commands to manage offline packages:
-
-```bash
-# Export artifact package containing required packages and images
-kk artifact export --with-kubernetes v1.33.7 -c config.yaml
-
-# Push artifact images to a private registry
-kk artifact images -i inventory.yaml -c config.yaml --push
-
-# Pull artifact images to local directory
-kk artifact images -i inventory.yaml -c config.yaml --pull
-```
-
-## How to Help Users
-
-When a user asks about KubeKey or cluster operations, follow this approach:
-
-1. **Identify the goal**: Determine if they want to create, scale, delete or configure a cluster.
-2. **Check prerequisites**: Ask for node information (IPs, SSH credentials, roles) if creating or scaling a cluster.
-3. **Guide step by step**: Direct them to generate templates first (`kk create inventory/config`), edit files, then execute.
-4. **Point to references**: For specific config options (CNI, CRI, storage), direct them to `references/config.md`.
-5. **Verify with precheck**: Recommend running `kk precheck` before cluster creation to avoid failures.
-
-## Common Workflows
-
-### Cluster Creation Process
-
-**Important: Collect node information first before starting.**
-
-#### Step 1: Collect Node Information
-
-Prepare the following information:
-
-| Field | Description | Example |
-|-------|-------------|---------|
-| Node Name | Unique identifier | node1, master1, worker1 |
-| IP Address | Node network address | 192.168.1.10 |
-| SSH Port | Default 22 | 22 |
-| SSH User | Login username | root |
-| Auth Method | Password or private key path | password: "xxx" or private_key: ~/.ssh/id_rsa |
-| Node Role | control_plane/worker/etcd | Choose based on requirements |
-
-#### Step 2: Generate Inventory Template
+Start from the repo templates rather than writing YAML from memory:
 
 ```bash
 kk create inventory -o inventory.yaml
+kk create config --with-kubernetes v1.37.0 -o config.yaml
 ```
 
-#### Step 3: Edit inventory.yaml
+The commands render the embedded defaults:
 
-Fill in node information into inventory.yaml, refer to format in `references/inventory.md`.
+- `builtin/core/defaults/inventory/localhost.yaml` → `inventory.yaml`
+- `builtin/core/defaults/config/v<major.minor>.yaml` → `config.yaml` (one file per supported minor, v1.23 … v1.37)
 
-#### Step 4: Generate Config
+If the `kk` binary is unavailable (e.g. working inside the repository), copy the template from those paths and replace the `{{ .kubernetes.kube_version }}` placeholder with the requested version. Supported versions are `v1.23.x` … `v1.37.x`.
 
-Generate config.yaml based on your desired configuration.
+Then edit only the fields the user asked for; keep everything else at template defaults so the file stays upgrade-friendly.
 
-For specific configuration examples tailored to your Kubernetes version, CNI plugin, storage type, etc., refer to `references/config.md`.
+## 3. Fill in the fields
 
-```bash
-# Example: Generate based on your provided configuration
-kk create config --with-kubernetes v1.33.7 -o config.yaml
+### inventory.yaml
+
+- `apiVersion: kubekey.kubesphere.io/v1`, `kind: Inventory`.
+- `spec.hosts` is a **map** keyed by host name (not a list). Each host has a `connector`:
+  - SSH: `type: ssh`, `host`, `port` (default 22), `user`, and `password` or `private_key` / `private_key_content`.
+  - Local: `type: local` (for `localhost`).
+- Each host has `internal_ipv4` (and `internal_ipv6` for dual-stack) — used for name resolution and node addresses.
+- Optional host fields: `external_ipv4`, `labels`, `taints`, `storage` (disks/LVM/mounts), `kubernetes.multipath` / `storage_disks`. See `references/inventory.md` and `docs/en/reference/storage.md`.
+- `spec.groups` is a map. `k8s_cluster` is a **groups** entry pointing to `kube_control_plane` and `kube_worker`:
+
+```yaml
+  groups:
+    k8s_cluster:
+      groups:
+        - kube_control_plane
+        - kube_worker
+    kube_control_plane:
+      hosts: [cp1, cp2, cp3]
+    kube_worker:
+      hosts: [worker1]
+    etcd:
+      hosts: [cp1, cp2, cp3]   # required only when etcd.deployment_type is external
 ```
 
-#### Step 5: Create Cluster
+- `etcd` group is only needed when external etcd is configured (`etcd.deployment_type: external`, pre-existing etcd); internal etcd is deployed as static pods on kube_control_plane.
+- HA: at least 3 control-plane nodes and 3 etcd members (or external etcd). Put `image_registry` / `nfs` groups only when the corresponding feature is configured.
+
+### config.yaml
+
+- `apiVersion: kubekey.kubesphere.io/v1`, `kind: Config`.
+- Change only what the user needs; for all fields see `docs/en/reference/config.md` and the per-minor default file.
+
+Common edits:
+
+| Requirement | Fields |
+|-------------|--------|
+| Kubernetes version | `kubernetes.kube_version` |
+| Region / faster downloads in China | `zone: cn` |
+| CNI | `cni.type` (`calico`, `cilium`, `flannel`, `kubeovn`, `other`) |
+| Runtime | `cri.container_manager` (`containerd` / `docker`) |
+| Control plane endpoint | `kubernetes.control_plane_endpoint.host` / `port` / `type` (`local` / `kube-vip` / `haproxy`) and the matching `local` / `kube_vip` / `haproxy` block |
+| Private registry | `image_registry.type: harbor` or `docker-registry`, `image_registry.auth.registry` (`host[:port]/project`), `username`, `password`, `plain_http` |
+| Storage class | `storage_class.local.enabled/default`, `storage_class.nfs.enabled` |
+| Dual-stack | `cni.pod_cidr` and `cni.service_cidr` list one CIDR or a comma-separated IPv4,IPv6 pair (IPv4 first); `ipv4_mask_size` / `ipv6_mask_size`; every node has `internal_ipv4` + `internal_ipv6` in inventory |
+| DNS | `dns.coredns.*`, `dns.nodelocaldns.enabled` / `ip` / image |
+| Kubelet | `kubernetes.kubelet.max_pods`, `container_log_max_size`, `container_log_max_files`, `extra_args` (CLI flags not in KubeletConfiguration, keys without `--`), `extra_config` (deep-merged KubeletConfiguration fields) |
+
+## 4. Validate before returning
+
+Check each item against the repository, not memory:
+
+1. `apiVersion: kubekey.kubesphere.io/v1` and correct `kind`.
+2. The Kubernetes version has `builtin/core/defaults/config/v<major.minor>.yaml` (supported minors v1.23 … v1.37).
+3. `spec.hosts` is a map, every host referenced by a group exists, and every host has a connector.
+4. Node addresses match `cni.pod_cidr` address families (dual-stack: both `internal_ipv4` + `internal_ipv6`; IPv4-only: `internal_ipv4` only; IPv6-only: `internal_ipv6` only), and no node address falls inside `cni.pod_cidr` or `cni.service_cidr`. Pod CIDR and service CIDR must not overlap within the same family (cross-family pairs are allowed).
+5. CNI / CRI versions stay at the template defaults unless the user explicitly asks to change them; do not bump `kube_version` without checking the combined matrix in `builtin/core/roles/defaults/defaults/main/01-cluster_require.yaml` (`*_allowed_versions`) and the per-version defaults.
+6. Do not add fields that the templates do not contain and that are not in `docs/en/reference/config.md`.
+7. For dual-stack, each CIDR lists IPv4 first then IPv6, and Pod/Service CIDRs cannot be changed after installation.
+
+## 5. Output
+
+Return:
+
+1. The complete `inventory.yaml` (or `-o inventory.yaml` file content).
+2. The complete `config.yaml`.
+3. A short table mapping the user's requirements to the fields changed; state clearly which values are left at defaults and which fields still need user input.
+4. The next command:
 
 ```bash
-# Method 1: Use config.yaml file
 kk create cluster -i inventory.yaml -c config.yaml
-
-# Method 2: Use default config (no config.yaml file generated)
-kk create cluster -i inventory.yaml --with-kubernetes v1.33.7
 ```
 
-### Create HA Cluster
+If nodes are reachable, recommend `kk precheck -i inventory.yaml -c config.yaml` before creating the cluster.
 
-inventory.yaml needs to contain:
-- 3 etcd nodes
-- 3 control plane nodes
-- Multiple worker nodes
+## References
 
-## Troubleshooting
-
-### Common Issues
-
-1. **SSH connection failed**: Check SSH configuration in inventory
-2. **Node does not meet requirements**: Run `kk precheck` for details
-
-### Debug Mode
-
-Use -v parameter to specify log level (klog mechanism, higher number = more verbose):
-
-```bash
-# Example: -v 5 prints debug logs
-kk create cluster -i inventory.yaml -c config.yaml -v 5
-```
-
-### macOS Compatibility
-
-When running kk on macOS, you may encounter the following issues due to the default zsh shell and macOS sudo configuration:
-
-#### 1. `zsh: no matches found: *.sh`
-
-**Symptom**: Playbook fails with glob pattern errors like:
-```
-zsh:1: no matches found: /etc/kubekey/scripts/pre_install_*.sh
-```
-
-**Root Cause**: macOS default shell is zsh, which has different glob behavior from bash.
-
-**Fix**: Set SHELL to bash before running kk commands:
-```bash
-export SHELL=/bin/bash
-kk create cluster -i inventory.yaml -c config.yaml
-```
-
-#### 2. `command not found: mkdir`
-
-**Symptom**: Commands like `mkdir` or `rm` fail on localhost with:
-```
-zsh:4: command not found: mkdir
-```
-
-**Root Cause**: macOS sudo's `secure_path` is `/usr/local/bin` by default, which does not include `/bin` where mkdir is located.
-
-**Fix**: Update sudo secure_path to include standard directories. On macOS, `visudo` is at `/usr/sbin/visudo`:
-
-```bash
-# Edit sudoers (use full path on macOS)
-sudo /usr/sbin/visudo
-
-# Find the line:
-#   Defaults    secure_path = /usr/local/bin
-# Change it to:
-#   Defaults    secure_path = /usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
-```
-
-**Note**: The sudoers change takes effect immediately and persists across reboots. Revert after use if desired.
-
-## Get Help
-
-```bash
-# View help
-kk --help
-
-# View subcommand help
-kk create cluster --help
-kk add nodes --help
-
-# View version
-kk version
-```
+- `references/inventory.md` — Inventory field layout, connector, groups, HA example.
+- `references/config.md` — common Config fields and the pitfalls to check.
+- `docs/en/reference/config.md` — complete configuration reference (English); `docs/zh/reference/config.md` (Chinese).
+- `docs/en/installation/high-availability.md` — HA endpoint types and constraints.
+- `docs/en/reference/storage.md` — disk / multipath settings.
+- `builtin/core/defaults/config/v<minor>.yaml` and `builtin/core/defaults/inventory/localhost.yaml` — source of truth for defaults.
