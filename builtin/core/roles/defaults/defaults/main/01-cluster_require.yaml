@@ -62,6 +62,30 @@ cluster_require:
   # Minimum required Linux kernel version
   min_kernel_version: 4.9.17
 
+  # Kernel parameters required by Kubernetes. They are managed exclusively by
+  # KubeKey and always written to /etc/sysctl.d/zz-kubekey.conf; entries with
+  # the same key in native.sysctl / native.sysctl_ipv4 / native.sysctl_ipv6 are
+  # discarded and cannot override or remove them.
+  required_sysctl:
+    keys:
+      - net.bridge.bridge-nf-call-arptables
+      - net.bridge.bridge-nf-call-iptables
+      - net.bridge.bridge-nf-call-ip6tables
+      - net.ipv4.ip_forward
+      - net.ipv4.conf.all.rp_filter
+      - net.ipv4.conf.default.rp_filter
+      - net.ipv6.conf.all.forwarding
+    all:
+      net.bridge.bridge-nf-call-arptables: 1
+      net.bridge.bridge-nf-call-iptables: 1
+      net.bridge.bridge-nf-call-ip6tables: 1
+    ipv4:
+      net.ipv4.ip_forward: 1
+      net.ipv4.conf.all.rp_filter: 1
+      net.ipv4.conf.default.rp_filter: 1
+    ipv6:
+      net.ipv6.conf.all.forwarding: 1
+
   # Allowed Calico versions for each Kubernetes version
   calico_allowed_versions:
     v3.25: ["v1.23", "v1.24", "v1.25", "v1.26", "v1.27", "v1.28"]

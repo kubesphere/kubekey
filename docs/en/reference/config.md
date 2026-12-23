@@ -480,13 +480,17 @@ native:
   # The "zz-" prefix sorts the file after every other sysctl.d file, including the
   # /etc/sysctl.d/99-sysctl.conf symlink some distributions ship to keep
   # /etc/sysctl.conf in the boot sequence, so for the keys set here KubeKey wins.
-  # Keys may be added, changed or removed freely.
+  # Keys may be added, changed or removed freely, except for the parameters required
+  # by Kubernetes (listed under cluster_require.required_sysctl): net.bridge.bridge-nf-call-arptables,
+  # net.bridge.bridge-nf-call-iptables, net.bridge.bridge-nf-call-ip6tables, net.ipv4.ip_forward,
+  # net.ipv4.conf.all.rp_filter, net.ipv4.conf.default.rp_filter and net.ipv6.conf.all.forwarding.
+  # Those are managed by KubeKey, always written to /etc/sysctl.d/zz-kubekey.conf, and any values
+  # supplied for them in this config or via --set are discarded.
   sysctl:
     net.core.netdev_max_backlog: 65535  # Maximum number of packets queued on the input side before they are processed
     net.core.rmem_max: 33554432  # Maximum receive buffer size of a single socket (32 MiB)
     net.core.wmem_max: 33554432  # Maximum send buffer size of a single socket (32 MiB)
     net.core.somaxconn: 32768  # Upper bound of the listen() backlog queue
-    net.bridge.bridge-nf-call-arptables: 1  # Pass bridged traffic through arptables (requires br_netfilter)
     vm.max_map_count: 262144  # Maximum number of memory mappings (mmap regions) per process
     vm.swappiness: 1  # Tendency to swap out memory pages; 1 avoids swap as much as possible
     vm.overcommit_memory: 1  # Memory overcommit policy; 1 always allows overcommit
@@ -499,9 +503,7 @@ native:
     kernel.hung_task_timeout_secs: 5  # Tasks in uninterruptible sleep longer than this many seconds are reported as hung
   # Applied only on nodes that have an IPv4 address.
   sysctl_ipv4:
-    net.bridge.bridge-nf-call-iptables: 1  # Pass bridged traffic through iptables (requires br_netfilter)
     net.ipv4.tcp_tw_reuse: 0  # Allow reusing TIME_WAIT sockets for new connections (1 allows, 0 disallows)
-    net.ipv4.ip_forward: 1  # Enable IPv4 forwarding (required for container networking and routing)
     net.ipv4.ip_local_reserved_ports: 30000-32767  # Local ports reserved for applications and excluded from automatic allocation (keeps the NodePort range free)
     net.ipv4.tcp_max_syn_backlog: 1048576  # Maximum SYN queue length, i.e. connections waiting for the handshake to complete
     net.ipv4.neigh.default.gc_thresh1: 512  # ARP neighbour table garbage collection is not triggered below this entry count
@@ -512,19 +514,15 @@ native:
     net.ipv4.tcp_max_orphans: 65535  # Maximum number of orphaned TCP sockets (not attached to a user file descriptor)
     net.ipv4.udp_rmem_min: 131072  # Minimum UDP socket receive buffer size in bytes
     net.ipv4.udp_wmem_min: 131072  # Minimum UDP socket send buffer size in bytes
-    net.ipv4.conf.all.rp_filter: 1  # Reverse path filtering; 1 is strict mode and checks the source route against the incoming interface
-    net.ipv4.conf.default.rp_filter: 1  # Default reverse path filtering value for newly created interfaces
     net.ipv4.conf.all.arp_accept: 1  # Whether to create an ARP table entry for unsolicited gratuitous ARP frames
     net.ipv4.conf.default.arp_accept: 1  # Default arp_accept value for newly created interfaces
     net.ipv4.conf.all.arp_ignore: 1  # ARP reply policy; 1 replies only when the target address is configured on the incoming interface
     net.ipv4.conf.default.arp_ignore: 1  # Default arp_ignore value for newly created interfaces
   # Applied only on nodes that have an IPv6 address.
   sysctl_ipv6:
-    net.bridge.bridge-nf-call-ip6tables: 1  # Pass bridged traffic through ip6tables (requires br_netfilter)
     net.ipv6.conf.all.disable_ipv6: 0  # Enable IPv6 on existing interfaces (0 enables, 1 disables)
     net.ipv6.conf.default.disable_ipv6: 0  # New interfaces get IPv6 enabled by default
     net.ipv6.conf.lo.disable_ipv6: 0  # Enable IPv6 on the loopback interface lo
-    net.ipv6.conf.all.forwarding: 1  # Enable IPv6 forwarding (required for container networking and routing)
     net.ipv6.conf.default.accept_dad: 0  # Disable duplicate address detection (DAD) on new interfaces so addresses are usable immediately
     net.ipv6.route.max_size: 65536  # Maximum number of entries in the IPv6 route cache
     net.ipv6.neigh.default.retrans_time_ms: 1000  # IPv6 neighbour discovery (NDP) retransmission interval in milliseconds
@@ -559,7 +557,7 @@ native:
 | `native.localDNS` | List of local DNS resolution files (e.g., `/etc/hosts`), used to provide temporary domain name resolution during installation. |
 | `native.packages.debs` | Debian/Ubuntu packages installed on every node during initialization, using real `.deb` package names. `nftables` is appended automatically when `kubernetes.kube_proxy.mode` is `nftables`. When the inventory defines a non-empty `nfs` group, `nfs-kernel-server` is appended on the nodes of that group and `nfs-common` on all other nodes. |
 | `native.packages.rpms` | RHEL/CentOS packages installed on every node during initialization, using real RPM package names (e.g. `conntrack-tools`). `nftables` is appended automatically when `kubernetes.kube_proxy.mode` is `nftables`. When the inventory defines a non-empty `nfs` group, `nfs-utils` is appended on every node, as it provides both the NFS server and the NFS client. |
-| `native.sysctl` | Map of kernel parameters written to `/etc/sysctl.d/zz-kubekey.conf` on every node (`key: value` is written as `key = value`). The `zz-` prefix makes the file the last one in sysctl.d lexicographic order, so KubeKey wins for the keys set here, and `/etc/sysctl.conf` is left untouched. Keys may be added, changed or removed freely; a key may only contain letters, digits, `_`, `.`, `/` and `-`, and a value must be a single line. |
+| `native.sysctl` | Map of kernel parameters written to `/etc/sysctl.d/zz-kubekey.conf` on every node (`key: value` is written as `key = value`). The `zz-` prefix makes the file the last one in sysctl.d lexicographic order, so KubeKey wins for the keys set here, and `/etc/sysctl.conf` is left untouched. Keys may be added, changed or removed freely, except for Kubernetes-required parameters (`cluster_require.required_sysctl`: `net.bridge.bridge-nf-call-arptables`, `net.bridge.bridge-nf-call-iptables`, `net.bridge.bridge-nf-call-ip6tables`, `net.ipv4.ip_forward`, `net.ipv4.conf.all.rp_filter`, `net.ipv4.conf.default.rp_filter`, `net.ipv6.conf.all.forwarding`), which are read-only, always written by KubeKey, and discarded when supplied via config or `--set`. A key may only contain letters, digits, `_`, `.`, `/` and `-`, and a value must be a single line. |
 | `native.sysctl_ipv4` | Same as `native.sysctl`, but written only on nodes that have an IPv4 address (`internal_ipv4` is not empty). |
 | `native.sysctl_ipv6` | Same as `native.sysctl`, but written only on nodes that have an IPv6 address (`internal_ipv6` is not empty). |
 | `native.limits` | Map of ulimit entries written to `/etc/security/limits.d/99-kube.conf`. Each key is a `<type> <item>` pair with type `soft` or `hard` and a lowercase item name (e.g. `soft nofile`, `hard nproc`); each entry is written for every user (`*`) and explicitly for `root`, and must be `unlimited`, `infinity` or a positive integer. These limits only apply to login sessions; the descriptor limit inherited by containers is set by `cri.containerd.limit_nofile`. |
