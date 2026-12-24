@@ -33,9 +33,11 @@ The SSH connector supports the existing `password` and `private_key` fields. Use
 3. Verify connectivity, host identity, and fresh host-check results for the new Secret reference. Confirm that binding and provider IDs match the recorded IDs. Remove the old annotation after every host has an explicit reference.
 4. Retire the old credential after verification and completion of attempts that used it. If the new credential fails, restore the previous known-good Secret reference and verify again before resuming. For an exposed credential, issue a replacement and revoke the compromised credential.
 
-## Authorize non-root SSH for CABPK
+## Authorize SSH access for CABPK
 
-Use an account that can run the required commands with non-interactive `sudo -n` and without a terminal. Validate the specific operations against the release's CABPK inputs during preflight, including write access to the kubeadm configuration path and the commands used to bootstrap the node.
+Use an account that can run the required commands with non-interactive `sudo -n` and without a terminal. CAPKK delivers bootstrap files (kubeadm configuration, certificates, and cloud config) through the SSH connector's SFTP `PutFile`, which does not elevate through sudo. The SSH user must therefore have direct write access to the target paths, including `/etc/kubernetes` and its subdirectories.
+
+`root` is the simplest option. For a non-root account, grant direct write permission to those paths in addition to `sudo -n` for command execution, and validate the full bootstrap path against the release's CABPK inputs during preflight.
 
 Connector-wide command redaction, sensitive-file delivery, and managed-executor gating are tracked in follow-up hardening PRs.
 

@@ -148,11 +148,18 @@ func (r *InventoryReconciler) inventoryScope(ctx context.Context, inv *kkcorev1.
 		return nil, errors.New("Inventory owner no longer matches KKCluster identity")
 	}
 
-	owner = metav1.GetControllerOfNoCopy(infra)
-	if owner == nil || !ownerKind(*owner, clusterv1beta1.GroupVersion.Group, "Cluster") {
+	var clusterOwner *metav1.OwnerReference
+	for i := range infra.OwnerReferences {
+		if ownerKind(infra.OwnerReferences[i], clusterv1beta1.GroupVersion.Group, "Cluster") {
+			clusterOwner = &infra.OwnerReferences[i]
+
+			break
+		}
+	}
+	if clusterOwner == nil {
 		return nil, errors.New("waiting for KKCluster's Cluster owner")
 	}
-	req := ctrl.Request{NamespacedName: ctrlclient.ObjectKey{Namespace: namespace, Name: owner.Name}}
+	req := ctrl.Request{NamespacedName: ctrlclient.ObjectKey{Namespace: namespace, Name: clusterOwner.Name}}
 	cluster := &clusterv1beta1.Cluster{}
 	if err := r.reader().Get(ctx, req.NamespacedName, cluster); err != nil {
 		return nil, errors.Wrap(err, "get KKCluster's Cluster")
@@ -165,7 +172,7 @@ func (r *InventoryReconciler) inventoryScope(ctx context.Context, inv *kkcorev1.
 	if err != nil {
 		return nil, err
 	}
-	if !ownerref.HasControllerOwner(infra, cluster) ||
+	if !ownerref.MatchesOwnerRef(*clusterOwner, cluster) ||
 		!matchesInventoryRef(cluster.Spec.InfrastructureRef, namespace, infra, capkkinfrav1beta1.SchemeGroupVersion.Group, "KKCluster") ||
 		spec != nil && spec.ClusterUID != cluster.UID {
 		return nil, errors.New("Inventory ownership no longer matches Cluster identity")

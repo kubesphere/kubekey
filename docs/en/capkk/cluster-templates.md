@@ -43,13 +43,13 @@ After a Helm install, use `clusterctl generate cluster --from` with the release'
 
 The default example creates one control-plane machine and one worker in `md-0`. Set `CONTROL_PLANE_ENDPOINT_HOST` to an unused and reachable virtual IP, and set `CONTROL_PLANE_ENDPOINT_PORT` if it differs from 6443. The examples default to `CONTROL_PLANE_ENDPOINT_TYPE=kube-vip`. For providers built from the existing v1beta1 controller, export `CONTROL_PLANE_ENDPOINT_TYPE=kube_vip` before rendering either flavor. Set `dns` when making the endpoint available through a separately managed DNS name and load balancer. Keep the host and port identical in `Cluster.spec.controlPlaneEndpoint` and `KKCluster.spec.controlPlaneEndpoint`.
 
-The sample `INVENTORY_HOSTS` values are documentation addresses. Supply real hosts, SSH users, ports, and Secret names in a JSON array. JSON is accepted by the YAML template processor.
+The sample `INVENTORY_HOSTS` values are documentation addresses. Supply real hosts, SSH users, ports, Secret names, and `vars.internal_ipv4` (or `internal_ipv6`) in a JSON array. JSON is accepted by the YAML template processor. Keep `vars` as an object; an omitted or null `vars` value fails KKCluster validation.
 
 ```sh
 export CONTROL_PLANE_ENDPOINT_HOST=192.0.2.100
 export INVENTORY_HOSTS='[
-  {"name":"cp-0","connector":{"type":"ssh","host":"192.0.2.11","port":22,"user":"ubuntu","secretRef":{"name":"cp-0-ssh","privateKeyKey":"ssh-privatekey"}}},
-  {"name":"worker-0","connector":{"type":"ssh","host":"192.0.2.21","port":22,"user":"ubuntu","secretRef":{"name":"worker-0-ssh","privateKeyKey":"ssh-privatekey"}}}
+  {"name":"cp-0","connector":{"type":"ssh","host":"192.0.2.11","port":22,"user":"ubuntu","secretRef":{"name":"cp-0-ssh","privateKeyKey":"ssh-privatekey"}},"vars":{"internal_ipv4":"192.0.2.11"}},
+  {"name":"worker-0","connector":{"type":"ssh","host":"192.0.2.21","port":22,"user":"ubuntu","secretRef":{"name":"worker-0-ssh","privateKeyKey":"ssh-privatekey"}},"vars":{"internal_ipv4":"192.0.2.21"}}
 ]'
 
 clusterctl generate cluster example --kubeconfig "$MGMT_KUBECONFIG" --config clusterctl-capkk.yaml \
