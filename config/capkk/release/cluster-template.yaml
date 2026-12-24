@@ -1,5 +1,6 @@
 # The default inventory uses documentation addresses. Set INVENTORY_HOSTS to
 # replace the entire inventory with your hosts and same-namespace SSH Secrets.
+# Each host must include vars.internal_ipv4 (or internal_ipv6) as an object.
 ---
 apiVersion: cluster.x-k8s.io/v1beta1
 kind: Cluster
@@ -43,6 +44,8 @@ spec:
         secretRef:
           name: cp-0-ssh
           privateKeyKey: ssh-privatekey
+      vars:
+        internal_ipv4: 192.0.2.11
     - name: worker-0
       connector:
         type: ssh
@@ -51,7 +54,9 @@ spec:
         user: ubuntu
         secretRef:
           name: worker-0-ssh
-          privateKeyKey: ssh-privatekey}
+          privateKeyKey: ssh-privatekey
+      vars:
+        internal_ipv4: 192.0.2.21}
   components:
     cni:
       type: calico

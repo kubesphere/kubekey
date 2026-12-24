@@ -17,6 +17,8 @@ Both managers mount `capkk-config` at `/etc/capkk/config` and read `config.yaml`
 
 Set an absolute path and provision the referenced files or volumes wherever the path is used. Keep credentials in Secrets. Configure the executor image, pull policy, and verbosity through the chart's `executor` values or the release generator's `KK_EXECUTOR_IMG`, `TAG`, `EXECUTOR_IMAGE_PULLPOLICY`, and `EXECUTOR_VERBOSE` Make variables.
 
+The executor runs playbook commands through the local connector with `sudo -SE` and uses common utilities such as `awk`. Ensure the executor image includes `sudo` and the shell utilities required by the selected playbooks. For component installation, also ensure the binary/artifact volume contains the charts and packages referenced by the playbooks (for example CNI and local StorageClass charts under `{{ .binary_dir }}`).
+
 For version overrides, the managers mount `capkk-defaults` at `/etc/capkk/defaults`. Set a key such as `v1.32.yaml` under Helm's `defaultsOverrides` or in `capkk-defaults.data` for Kustomize. Each value is the text of a complete KubeKey `Config` with a `spec` mapping. Start from the corresponding [core default](../../../builtin/defaults/) and edit the versions you want to pin. CAPKK selects the matching minor-version file first, then `defaults.yaml`, then the built-in defaults. Explicit cluster or machine overrides still apply on top of the selected file. If you set a different `defaultsDir`, place the files at that path in the managers.
 
 ## Inspect and verify a quarantined host

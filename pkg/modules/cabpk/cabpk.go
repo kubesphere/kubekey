@@ -24,6 +24,11 @@ type args struct {
 	CloudConfigPath string `json:"cloud_config_path"`
 	// Creates is an optional target file that runcmd creates on completion.
 	Creates string `json:"creates"`
+	// BindingID and OperationID identify the CAPKK host binding and operation
+	// that produced the bootstrap input. They are accepted for playbook
+	// compatibility and are not used by the module itself.
+	BindingID   string `json:"binding_id"`
+	OperationID string `json:"operation_id"`
 }
 
 // ModuleCABPK validates the entire payload before connecting to the host.

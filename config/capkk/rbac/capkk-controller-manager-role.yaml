@@ -57,6 +57,7 @@ rules:
   resources:
   - machinedeployments
   - machines
+  - machinesets
   verbs:
   - get
   - list
