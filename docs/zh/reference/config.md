@@ -1,6 +1,6 @@
 # 配置参考
 
-本文档汇总了 KubeKey 内置默认配置文件中所有可用的参数，这些默认值位于 `builtin/core/roles/defaults/defaults/main/` 目录下。您可以参考本文档来编写或修改自己的集群配置文件。
+本文档汇总了 KubeKey 内置默认配置文件中所有可用的参数，这些默认值位于 `builtin/core/roles/defaults/defaults/main/` 目录下。各 Kubernetes 版本的覆盖值位于 `builtin/core/roles/defaults/vars/`，汇总见[版本相关默认配置](#版本相关默认配置-builtincorerolesdefaultsvars)。您可以参考本文档来编写或修改自己的集群配置文件。
 
 ---
 
@@ -17,6 +17,15 @@ binary_dir: >-
 # 脚本存放目录
 scripts_dir: >-
   {{ .work_dir }}/scripts
+
+# 按 inventory 组名顺序执行 pre_install.sh 脚本（在节点专属脚本之前）。
+# 主机仅执行其所属组的脚本，顺序以此处定义为准。
+pre_install_groups: []
+
+# 按 inventory 组名顺序执行 post_install.sh 脚本（在节点专属脚本之前）。
+# 主机仅执行其所属组的脚本，顺序以此处定义为准。
+post_install_groups: []
+
 # 制品（artifact）存放目录
 artifact_dir: >-
   {{ .work_dir }}/artifact
@@ -74,6 +83,26 @@ delete:
 # deleteData: false
   data: false
 
+# 升级组件开关。
+# 执行 kk upgrade cluster 时默认仅升级 kubelet/kubeadm。
+# 将对应字段设为 true（或使用 --all / --set）以升级其他组件。
+upgrade:
+  # 升级集群时同时升级容器运行时（CRI），例如 Docker 或 containerd。
+  cri: false
+  # 升级集群时同时升级 etcd 集群。
+  etcd: false
+  # 升级集群时同时升级 CoreDNS 与 NodeLocalDNS。
+  dns: false
+  # 升级集群时同时升级私有镜像仓库（如 Harbor 或 registry）。
+  # 通常与 inventory.groups.image_registry 中定义的节点配合使用。
+  image_registry: false
+  # 升级集群时同时升级 CNI 插件（如 Calico、Cilium、Flannel、Kube-OVN）。
+  cni: false
+  # 升级集群时同时升级存储类 provisioner（如 localpv-provisioner、nfs-provisioner）。
+  storage_class: false
+  # 升级集群时同时升级 NFS 服务端。
+  nfs: false
+
 # 需要同步到私有镜像仓库的容器镜像列表
 image_manifests: []
 ```
@@ -85,6 +114,8 @@ image_manifests: []
 | `work_dir` | KubeKey 安装及运行时所使用的根工作目录。 |
 | `binary_dir` | KubeKey 二进制文件及相关工具存放目录，基于 `work_dir` 自动生成。 |
 | `scripts_dir` | 安装过程中所需脚本的存放目录，基于 `work_dir` 自动生成。 |
+| `pre_install_groups` | 按序执行 `pre_install.sh` 脚本的 inventory 组名列表（在节点专属脚本之前）。主机仅执行其所属组的脚本，顺序以此处定义为准。 |
+| `post_install_groups` | 按序执行 `post_install.sh` 脚本的 inventory 组名列表（在节点专属脚本之前）。主机仅执行其所属组的脚本，顺序以此处定义为准。 |
 | `artifact_dir` | 离线包（artifact）的存放目录，基于 `work_dir` 自动生成。 |
 | `tmp_dir` | 安装过程中存放临时文件的目录。 |
 | `transform_architectures` | 机器架构名称标准化映射，用于统一 `amd64`/`x86_64`、`arm64`/`aarch64` 等。 |
@@ -93,6 +124,7 @@ image_manifests: []
 | `security.tls_cipher_suites` | 启用 `security_enhancement` 时上述组件统一使用的 TLS 加密套件，逗号分隔字符串。默认值包含 AES-256-GCM-SHA384 与 AES-128-GCM-SHA256 四个套件；自定义时覆盖全部组件。 |
 | `audit` | 是否启用 Kubernetes 审计日志功能。 |
 | `delete` | 节点删除时的各项资源清理开关。包含 `cri`、`etcd`、`dns`、`image_registry`、`data`。 |
+| `upgrade` | `kk upgrade cluster` 的组件升级开关。默认仅升级 kubelet/kubeadm；将 `cri`、`etcd`、`dns`、`image_registry`、`cni`、`storage_class`、`nfs` 中对应字段设为 `true`（或使用 `--all` / `--set`）以升级其他组件。 |
 | `image_manifests` | 用于向私有镜像仓库同步的自定义容器镜像列表。 |
 
 ---
@@ -130,8 +162,41 @@ cluster_require:
   require_etcd_deployment_type: ['internal', 'external']
   # 支持的容器运行时
   require_container_manager: ['docker', 'containerd']
-  # 最低要求的 containerd 版本
+  # 所需 containerd 最低版本
   containerd_min_version_required: v1.6.0
+  # 动态链接 containerd v2 二进制所需的最低 glibc 版本。
+  # containerd v2 发布产物基于 glibc 2.35（Ubuntu 22.04）构建；更低版本的节点
+  # 必须设置 cri.containerd.static_binary 为 true 以使用静态链接的 containerd-static-* 产物。
+  containerd_v2_min_glibc_version: "2.35"
+  # containerd v2 所需的最低内核版本。默认使用的 overlayfs snapshotter
+  # 依赖 4.x 内核系列中定型的特性；静态链接二进制不会放宽该下限。
+  containerd_v2_min_kernel_version: 4.0.0
+  # 首个 amd64 二进制按 x86-64-v2 微架构级别（GOAMD64=v2）构建的 Calico 次版本。
+  # 低于该级别时二进制启动即中止，因此所选 Calico 达到或高于该版本时预检会拒绝此类节点。
+  # 参见 projectcalico/calico#11352。
+  calico_min_x86_64_v2_version: v3.31.0
+  # Kubernetes 必需的内核参数。由 KubeKey 独占管理并始终写入 /etc/sysctl.d/zz-kubekey.conf；
+  # native.sysctl / native.sysctl_ipv4 / native.sysctl_ipv6 中的同名键会被丢弃，无法覆盖或删除。
+  required_sysctl:
+    keys:
+      - net.bridge.bridge-nf-call-arptables
+      - net.bridge.bridge-nf-call-iptables
+      - net.bridge.bridge-nf-call-ip6tables
+      - net.ipv4.ip_forward
+      - net.ipv4.conf.all.rp_filter
+      - net.ipv4.conf.default.rp_filter
+      - net.ipv6.conf.all.forwarding
+    all:
+      net.bridge.bridge-nf-call-arptables: 1
+      net.bridge.bridge-nf-call-iptables: 1
+      net.bridge.bridge-nf-call-ip6tables: 1
+    ipv4:
+      net.ipv4.ip_forward: 1
+      net.ipv4.conf.all.rp_filter: 1
+      net.ipv4.conf.default.rp_filter: 1
+    ipv6:
+      net.ipv6.conf.all.forwarding: 1
+
   # 支持的 CPU 架构
   supported_architectures:
     - amd64
@@ -185,6 +250,8 @@ cluster_require:
     v1.32: v3.5.11-0
     v1.32.10: v3.5.24-0
     v1.32.11: v3.5.24-0
+    v1.32.12: v3.5.24-0
+    v1.32.13: v3.5.24-0
     v1.33.0: v3.5.11-0
     v1.33.1: v3.5.11-0
     v1.33.2: v3.5.11-0
@@ -197,6 +264,7 @@ cluster_require:
     v1.34: v3.5.24-0
     v1.35: v3.5.24-0
     v1.36: v3.5.24-0
+    v1.37: v3.5.24-0
 ```
 
 ### 参数说明
@@ -212,7 +280,11 @@ cluster_require:
 | `cluster_require.minimal_node_memory_mb` | 每个工作节点所需的最低内存（MB）。 |
 | `cluster_require.require_etcd_deployment_type` | 支持的 etcd 部署方式：`internal`（集群内部署）或 `external`（外部已有集群）。 |
 | `cluster_require.require_container_manager` | 支持的容器运行时列表：`docker`、`containerd`。 |
-| `cluster_require.containerd_min_version_required` | 使用 containerd 时所需的最低版本号。 |
+| `cluster_require.containerd_min_version_required` | 使用 containerd 时的最低版本要求。 |
+| `cluster_require.containerd_v2_min_glibc_version` | 动态链接 containerd v2 二进制所需的最低 glibc 版本（"2.35"，Ubuntu 22.04）；低于该版本需设置 `cri.containerd.static_binary: true`。 |
+| `cluster_require.containerd_v2_min_kernel_version` | containerd v2 所需的最低内核版本（4.0.0），默认 overlayfs snapshotter 依赖 4.x 内核特性；静态二进制不会放宽该下限。 |
+| `cluster_require.calico_min_x86_64_v2_version` | 首个要求 x86-64-v2（GOAMD64=v2）微架构的 Calico 次版本（v3.31.0）；所选 Calico 达到或高于此版本时预检会拒绝更低微架构的节点。 |
+| `cluster_require.required_sysctl` | Kubernetes 必需内核参数，包含 `keys`、`all`、`ipv4`、`ipv6` 四部分。由 KubeKey 独占管理并写入 `/etc/sysctl.d/zz-kubekey.conf`，`native.sysctl*` 中同名键会被丢弃，无法覆盖或删除。 |
 | `cluster_require.supported_architectures` | 支持的 CPU 架构列表。 |
 | `cluster_require.min_kernel_version` | 节点所需的最低 Linux 内核版本。 |
 | `cluster_require.calico_allowed_versions` | 按 Calico 版本列出的兼容 Kubernetes 版本矩阵。 |
@@ -312,6 +384,10 @@ image_registry:
   type: ""
   # 镜像仓库的高可用虚拟 IP（VIP）
   ha_vip: ""
+  # Harbor HA keepalived 的 VRRP virtual_router_id（1-255）。
+  # 在同一二层网络中所有 keepalived 实例间必须唯一，
+  # 否则 VRRP 主节点选举冲突，导致 HA VIP 抖动。默认值为 31。
+  virtual_router_id: 31
   # 镜像仓库认证设置
   # 注意：下方的 harbor 段依赖本 auth 段中计算出的字段。
   auth:
@@ -403,6 +479,7 @@ image_registry:
 |------|------|
 | `image_registry.type` | 要部署的镜像仓库类型：`harbor`、`docker-registry` 或 `""`（使用已有仓库）。 |
 | `image_registry.ha_vip` | 部署 Harbor 等高可用仓库时使用的虚拟 IP。 |
+| `image_registry.virtual_router_id` | Harbor HA keepalived 的 VRRP `virtual_router_id`（1–255，默认 `31`）。同一二层网络中所有 keepalived 实例必须唯一，否则 VRRP 主节点选举冲突导致 VIP 抖动。 |
 | `image_registry.auth.plain_http` | 是否对镜像仓库使用纯 HTTP（不启用 TLS），默认为 `false`。 |
 | `image_registry.auth.registry` | 集群实际使用的镜像仓库地址。若部署了仓库，会根据 `ha_vip` 或节点 IP 自动渲染；在线模式下为空；若 zone 为 `cn`，默认使用 `hub.kubesphere.com.cn`。 |
 | `image_registry.http_port` | 镜像仓库 HTTP 服务端口。当 `plain_http=true` 时，默认从 `auth.registry` 中的端口派生，未指定端口则为 `80`；当 `plain_http=false` 时为空；用户显式设置仍可覆盖。 |
@@ -781,6 +858,11 @@ kubernetes:
     # 自动续期服务证书（注意：CA 证书不支持自动续期）
     renew: true
 
+  # Kubernetes 灾备配置
+  backup:
+    # 控制平面节点上带时间戳的 kubeadm-config 备份目录
+    kubeadm_config_dir: /etc/kubekey/backup/kubernetes
+
   # 通过补丁文件对 Kubernetes 组件进行自定义配置
   patches: []
     # 补丁通过包含补丁文件的目录应用。
@@ -827,8 +909,9 @@ kubernetes:
 | `kubernetes.controller_manager.extra_args` | 传递给 kube-controller-manager 的额外命令行参数。 |
 | `kubernetes.scheduler.extra_args` | 传递给 kube-scheduler 的额外命令行参数。 |
 | `kubernetes.kube_proxy.manage.enabled` | 是否由 KubeKey 接管 kube-proxy 的部署（而非 kubeadm 默认部署）。 |
-| `kubernetes.kube_proxy.mode` | kube-proxy 的工作模式，`ipvs` 或 `iptables`。 |
-| `kubernetes.kube_proxy.config.iptables` | iptables 模式下的详细配置项。 |
+| `kubernetes.kube_proxy.mode` | kube-proxy 工作模式：`iptables`、`ipvs` 或 `nftables`。`builtin/core/roles/defaults/defaults/main/03-kubernetes.yaml` 中的基线默认值为 `ipvs`，`builtin/core/roles/defaults/vars/v1.{34,35,36,37}.yaml` 覆盖为 `nftables`。Kubernetes v1.34 起弃用 ipvs（v1.36 移除）并推荐使用 nftables（v1.33 GA）；显式设置此字段可固定模式。 |
+| `kubernetes.kube_proxy.config.iptables` | iptables 后端调优项（`masqueradeAll`、`masqueradeBit`、`minSyncPeriod`、`syncPeriod`）。当 `mode` 为 `nftables` 时被忽略，nftables 默认值与之等价。 |
+| `kubernetes.kube_proxy.config.nftables` | nftables 后端调优项。当 `mode` 为 `nftables` 时在此处嵌套后端键（`config.iptables` 在该模式下被忽略）。 |
 | `kubernetes.kubelet.max_pods` | 单个节点允许调度的最大 Pod 数。 |
 | `kubernetes.kubelet.container_log_max_size` | 单个容器日志文件在轮转前的最大大小。 |
 | `kubernetes.kubelet.container_log_max_files` | 保留的旧容器日志文件数量。 |
@@ -855,6 +938,7 @@ kubernetes:
 | `kubernetes.certs.renew` | 是否自动续期集群中的服务证书（CA 本身不会自动续期）。 |
 | `kubernetes.patches` | 以文件或内联内容方式对 Kubernetes 静态 Pod 或组件配置打补丁。 |
 | `kubernetes.skip_phases` | `kubeadm init` 执行过程中要显式跳过的阶段列表。 |
+| `kubernetes.backup.kubeadm_config_dir` | 控制平面节点上存放带时间戳 `kubeadm-config` 灾备文件的目录（默认 `/etc/kubekey/backup/kubernetes`）。 |
 
 ---
 
@@ -1467,6 +1551,11 @@ download:
     calicoctl: >-
       {{- .zone | eq "cn" | ternary (tpl "https://{{ .download.cn_host}}/" .) "https://" -}}
       github.com/projectcalico/calico/releases/download/{{ "{{ .version }}" }}/calicoctl-linux-{{ "{{ .arch }}" }}
+    # Calico v3.32+ 将 CRD 拆分为独立 chart；全新安装和升级时均需在
+    # tigera-operator chart 之前安装。
+    calico_crd: >-
+      {{- .zone | eq "cn" | ternary (tpl "https://{{ .download.cn_host}}/" .) "https://" -}}
+      github.com/projectcalico/calico/releases/download/{{ "{{ .version }}" }}/crd.projectcalico.org.v1-{{ "{{ .version }}" }}.tgz
     # docker-registry 包
     docker_registry: >-
       {{- .zone | eq "cn" | ternary (tpl "https://{{ .download.cn_host}}/" .) "https://" -}}
@@ -1876,3 +1965,57 @@ download:
 | `download.images.<chart_name>` | 以 Helm Chart 名称为键的镜像映射；值为版本号到所需镜像列表的映射。 |
 
 ---
+
+## 版本相关默认配置 (builtin/core/roles/defaults/vars/)
+
+KubeKey 会根据 `kubernetes.kube_version` 加载 `builtin/core/roles/defaults/vars/v<major.minor>.yaml`（支持 v1.23–v1.37）。这些文件覆盖 `builtin/core/roles/defaults/defaults/main/` 中的基础默认值，包括各组件二进制/镜像版本及 `kubernetes.kube_proxy.mode`。某个版本未列出的参数将回退到基础默认值。
+
+| 参数 | 各 Kubernetes 版本的默认值 |
+|------|----------------------------|
+| `cni` | — (mapping) (v1.23-v1.37) |
+| `cni.calico_version` | `v3.25.2` (v1.23) ; `v3.26.5` (v1.24-v1.26) ; `v3.28.5` (v1.27-v1.28) ; `v3.29.7` (v1.29-v1.30) ; `v3.30.7` (v1.31) ; `v3.31.7` (v1.32-v1.33) ; `v3.32.2` (v1.34-v1.37) |
+| `cni.cilium_version` | `1.14.19` (v1.23-v1.25) ; `1.15.19` (v1.26) ; `1.16.19` (v1.27-v1.28) ; `1.17.18` (v1.29) ; `1.18.13` (v1.30) ; `1.19.7` (v1.31-v1.32) ; `1.20.1` (v1.33-v1.37) |
+| `cni.cni_plugins_version` | `v1.9.1` (v1.23-v1.37) |
+| `cni.flannel_version` | `v0.27.4` (v1.23-v1.34) ; `v0.28.9` (v1.35-v1.37) |
+| `cni.kubeovn_version` | `v1.13.15` (v1.23-v1.28) ; `v1.15.0` (v1.29-v1.34) ; `v1.16.2` (v1.35-v1.37) |
+| `cni.multus` | — (mapping) (v1.23-v1.37) |
+| `cni.multus.image` | — (mapping) (v1.23-v1.37) |
+| `cni.multus.image.tag` | `v4.2.4` (v1.23-v1.34) ; `v4.3.0` (v1.35-v1.37) |
+| `cni.spiderpool_version` | `v1.1.1` (v1.23-v1.34) ; `v1.2.2` (v1.35-v1.37) |
+| `cri` | — (mapping) (v1.23-v1.37) |
+| `cri.container_manager` | `docker` (v1.23) ; `containerd` (v1.24-v1.37) |
+| `cri.containerd_version` | `v1.6.21` (v1.23) ; `v1.7.28` (v1.24-v1.29) ; `v2.2.6` (v1.30-v1.35) ; `v2.3.3` (v1.36-v1.37) |
+| `cri.crictl_version` | `v1.23.0` (v1.23) ; `v1.24.0` (v1.24) ; `v1.25.0` (v1.25) ; `v1.26.0` (v1.26) ; `v1.27.0` (v1.27) ; `v1.28.0` (v1.28) ; `v1.29.0` (v1.29) ; `v1.30.0` (v1.30) ; `v1.31.0` (v1.31) ; `v1.32.0` (v1.32) ; `v1.33.0` (v1.33) ; `v1.34.0` (v1.34) ; `v1.35.0` (v1.35) ; `v1.36.0` (v1.36) ; `v1.37.0` (v1.37) |
+| `cri.cridockerd_version` | `v0.4.7` (v1.23-v1.37) |
+| `cri.docker_version` | `23.0.6` (v1.23) ; `28.5.2` (v1.24-v1.29) ; `29.6.2` (v1.30-v1.35) ; `29.7.2` (v1.36-v1.37) |
+| `cri.runc_version` | `v1.1.7` (v1.23) ; `v1.3.3` (v1.24-v1.29) ; `v1.3.6` (v1.30-v1.35) ; `v1.4.3` (v1.36-v1.37) |
+| `dns` | — (mapping) (v1.23-v1.37) |
+| `dns.coredns` | — (mapping) (v1.23-v1.37) |
+| `dns.coredns.image` | — (mapping) (v1.23-v1.37) |
+| `dns.coredns.image.tag` | `v1.8.6` (v1.23-v1.24) ; `v1.9.3` (v1.25-v1.26) ; `v1.10.1` (v1.27-v1.28) ; `v1.11.1` (v1.29) ; `v1.11.3` (v1.30-v1.32) ; `v1.12.0` (v1.33) ; `v1.12.1` (v1.34) ; `v1.13.1` (v1.35) ; `v1.14.2` (v1.36) ; `v1.14.6` (v1.37) |
+| `dns.nodelocaldns` | — (mapping) (v1.23-v1.37) |
+| `dns.nodelocaldns.image` | — (mapping) (v1.23-v1.37) |
+| `dns.nodelocaldns.image.tag` | `1.21.1` (v1.23-v1.24) ; `1.22.8` (v1.25) ; `1.22.13` (v1.26) ; `1.22.20` (v1.27) ; `1.22.23` (v1.28-v1.29) ; `1.22.28` (v1.30) ; `1.23.1` (v1.31-v1.32) ; `1.25.0` (v1.33) ; `1.26.4` (v1.34-v1.35) ; `1.26.7` (v1.36) ; `1.26.8` (v1.37) |
+| `etcd` | — (mapping) (v1.23-v1.37) |
+| `etcd.etcd_version` | `v3.5.6` (v1.23-v1.24) ; `v3.5.9` (v1.25) ; `v3.5.10` (v1.26) ; `v3.5.12` (v1.27) ; `v3.5.15` (v1.28-v1.30) ; `v3.5.24` (v1.31-v1.33) ; `v3.6.5` (v1.34) ; `v3.6.6` (v1.35) ; `v3.6.8` (v1.36) ; `v3.7.0` (v1.37) |
+| `image_registry` | — (mapping) (v1.23-v1.37) |
+| `image_registry.docker_registry_version` | `2.8.3` (v1.23-v1.37) |
+| `image_registry.dockercompose_version` | `v2.20.3` (v1.23-v1.37) |
+| `image_registry.harbor_version` | `v2.15.5` (v1.23-v1.37) |
+| `image_registry.keepalived_version` | `2.3.4` (v1.23-v1.37) |
+| `kubernetes` | — (mapping) (v1.23-v1.37) |
+| `kubernetes.control_plane_endpoint` | — (mapping) (v1.23-v1.37) |
+| `kubernetes.control_plane_endpoint.haproxy` | — (mapping) (v1.23-v1.37) |
+| `kubernetes.control_plane_endpoint.haproxy.image` | — (mapping) (v1.23-v1.37) |
+| `kubernetes.control_plane_endpoint.haproxy.image.tag` | `2.9.6-alpine` (v1.23-v1.37) |
+| `kubernetes.control_plane_endpoint.kube_vip` | — (mapping) (v1.23-v1.37) |
+| `kubernetes.control_plane_endpoint.kube_vip.image` | — (mapping) (v1.23-v1.37) |
+| `kubernetes.control_plane_endpoint.kube_vip.image.tag` | `v0.7.2` (v1.23-v1.37) |
+| `kubernetes.helm_version` | `v3.8.2` (v1.23) ; `v3.10.3` (v1.24-v1.25) ; `v3.11.2` (v1.26) ; `v3.12.1` (v1.27-v1.28) ; `v3.13.3` (v1.29-v1.31) ; `v3.14.3` (v1.32) ; `v3.18.5` (v1.33-v1.37) |
+| `kubernetes.kube_proxy` | — (not set; falls back to base defaults) (v1.23-v1.33) ; — (mapping) (v1.34-v1.37) |
+| `kubernetes.kube_proxy.mode` | — (not set; falls back to base defaults) (v1.23-v1.33) ; `nftables` (v1.34-v1.37) |
+| `kubernetes.sandbox_image` | — (mapping) (v1.23-v1.37) |
+| `kubernetes.sandbox_image.tag` | `3.6` (v1.23) ; `3.7` (v1.24) ; `3.8` (v1.25) ; `3.9` (v1.26-v1.30) ; `3.10` (v1.31-v1.33) ; `3.10.1` (v1.34-v1.35) ; `3.10.2` (v1.36-v1.37) |
+| `storage_class` | — (mapping) (v1.23-v1.37) |
+| `storage_class.localpv_provisioner_version` | `4.4.0` (v1.23-v1.37) |
+| `storage_class.nfs_provisioner_version` | `4.0.18` (v1.23-v1.37) |

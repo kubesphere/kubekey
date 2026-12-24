@@ -2,6 +2,7 @@
 
 This document summarizes all available parameters in KubeKey's built-in default configuration files.
 These defaults are located in the `builtin/core/roles/defaults/defaults/main/` directory.
+Per-Kubernetes-version overrides in `builtin/core/roles/defaults/vars/` are summarized in [Version-Specific Defaults](#version-specific-defaults-builtincorerolesdefaultsvars).
 You can refer to this document when writing or modifying your own cluster configuration file.
 
 ---
@@ -19,6 +20,17 @@ binary_dir: >-
 # Scripts storage directory
 scripts_dir: >-
   {{ .work_dir }}/scripts
+
+# Ordered list of inventory group names whose pre_install.sh scripts are copied
+# and executed before node-specific scripts. A host only runs scripts for groups
+# it actually belongs to, in the order defined here.
+pre_install_groups: []
+
+# Ordered list of inventory group names whose post_install.sh scripts are copied
+# and executed before node-specific scripts. A host only runs scripts for groups
+# it actually belongs to, in the order defined here.
+post_install_groups: []
+
 # Artifacts storage directory
 artifact_dir: >-
   {{ .work_dir }}/artifact
@@ -76,6 +88,26 @@ delete:
 # deleteData: false
   data: false
 
+# Upgrade component toggles.
+# When running 'kk upgrade cluster', only kubelet/kubeadm are upgraded by default.
+# Set individual fields to true (or use --all / --set) to upgrade additional components.
+upgrade:
+  # Also upgrade the container runtime (CRI), such as Docker or containerd.
+  cri: false
+  # Also upgrade the etcd cluster.
+  etcd: false
+  # Also upgrade CoreDNS and NodeLocalDNS.
+  dns: false
+  # Also upgrade the private image registry (such as Harbor or registry).
+  # Typically used in conjunction with nodes defined in inventory.groups.image_registry.
+  image_registry: false
+  # Also upgrade the CNI plugin (e.g., Calico, Cilium, Flannel, Kube-OVN).
+  cni: false
+  # Also upgrade the storage class provisioner (e.g., localpv-provisioner, nfs-provisioner).
+  storage_class: false
+  # Also upgrade the NFS server.
+  nfs: false
+
 # List of container images to be synchronized to the private registry
 image_manifests: []
 ```
@@ -87,6 +119,8 @@ image_manifests: []
 | `work_dir` | Root working directory used by KubeKey during installation and operation. |
 | `binary_dir` | Directory for KubeKey binaries and related tools, auto-generated based on `work_dir`. |
 | `scripts_dir` | Directory for scripts required during installation, auto-generated based on `work_dir`. |
+| `pre_install_groups` | Ordered list of inventory group names whose `pre_install.sh` scripts are copied and executed before node-specific scripts. A host only runs scripts for groups it belongs to, in the order defined here. |
+| `post_install_groups` | Ordered list of inventory group names whose `post_install.sh` scripts are copied and executed before node-specific scripts. A host only runs scripts for groups it belongs to, in the order defined here. |
 | `artifact_dir` | Directory for offline packages (artifact), auto-generated based on `work_dir`. |
 | `tmp_dir` | Directory for temporary files during installation. |
 | `transform_architectures` | Machine architecture name standardization mapping, used to unify `amd64`/`x86_64`, `arm64`/`aarch64`, etc. |
@@ -95,6 +129,7 @@ image_manifests: []
 | `security.tls_cipher_suites` | Comma-separated TLS cipher suites shared by the components above when `security_enhancement` is enabled. Defaults to four suites covering AES-256-GCM-SHA384 and AES-128-GCM-SHA256; overriding it customizes all components at once. |
 | `audit` | Whether to enable Kubernetes audit logging. |
 | `delete` | Resource cleanup switches when removing nodes. Includes `cri`, `etcd`, `dns`, `image_registry`, `data`. |
+| `upgrade` | Component upgrade toggles for `kk upgrade cluster`. Only kubelet/kubeadm are upgraded by default; set individual fields (`cri`, `etcd`, `dns`, `image_registry`, `cni`, `storage_class`, `nfs`) to `true`, or use `--all` / `--set`, to upgrade additional components. |
 | `image_manifests` | Custom container image list for synchronizing to a private image registry. |
 
 ---
@@ -134,6 +169,44 @@ cluster_require:
   require_container_manager: ['docker', 'containerd']
   # Minimum required version of containerd
   containerd_min_version_required: v1.6.0
+  # Minimum glibc version required by the dynamically linked containerd v2 binary.
+  # containerd v2 release assets are built against glibc 2.35 (Ubuntu 22.04); nodes
+  # below this must use the statically linked "containerd-static-*" asset, which is
+  # selected by setting cri.containerd.static_binary to true.
+  containerd_v2_min_glibc_version: "2.35"
+  # Minimum kernel version required by containerd v2. The overlayfs snapshotter used
+  # by default relies on features finalized in the 4.x kernel series. The statically
+  # linked binary does not relax this floor.
+  containerd_v2_min_kernel_version: 4.0.0
+  # First Calico minor whose amd64 binaries are built for the x86-64-v2 microarchitecture
+  # level (GOAMD64=v2). Below that level the binaries abort at startup instead of running,
+  # so the precheck rejects such nodes when the selected Calico is at or above this version.
+  # See projectcalico/calico#11352.
+  calico_min_x86_64_v2_version: v3.31.0
+  # Kernel parameters required by Kubernetes. They are managed exclusively by
+  # KubeKey and always written to /etc/sysctl.d/zz-kubekey.conf; entries with
+  # the same key in native.sysctl / native.sysctl_ipv4 / native.sysctl_ipv6 are
+  # discarded and cannot override or remove them.
+  required_sysctl:
+    keys:
+      - net.bridge.bridge-nf-call-arptables
+      - net.bridge.bridge-nf-call-iptables
+      - net.bridge.bridge-nf-call-ip6tables
+      - net.ipv4.ip_forward
+      - net.ipv4.conf.all.rp_filter
+      - net.ipv4.conf.default.rp_filter
+      - net.ipv6.conf.all.forwarding
+    all:
+      net.bridge.bridge-nf-call-arptables: 1
+      net.bridge.bridge-nf-call-iptables: 1
+      net.bridge.bridge-nf-call-ip6tables: 1
+    ipv4:
+      net.ipv4.ip_forward: 1
+      net.ipv4.conf.all.rp_filter: 1
+      net.ipv4.conf.default.rp_filter: 1
+    ipv6:
+      net.ipv6.conf.all.forwarding: 1
+
   # Supported CPU architectures
   supported_architectures:
     - amd64
@@ -187,6 +260,8 @@ cluster_require:
     v1.32: v3.5.11-0
     v1.32.10: v3.5.24-0
     v1.32.11: v3.5.24-0
+    v1.32.12: v3.5.24-0
+    v1.32.13: v3.5.24-0
     v1.33.0: v3.5.11-0
     v1.33.1: v3.5.11-0
     v1.33.2: v3.5.11-0
@@ -199,6 +274,7 @@ cluster_require:
     v1.34: v3.5.24-0
     v1.35: v3.5.24-0
     v1.36: v3.5.24-0
+    v1.37: v3.5.24-0
 ```
 
 ### Parameter Descriptions
@@ -215,6 +291,10 @@ cluster_require:
 | `cluster_require.require_etcd_deployment_type` | Supported etcd deployment methods: `internal` (deployed within cluster) or `external` (existing external cluster). |
 | `cluster_require.require_container_manager` | List of supported container runtimes: `docker`, `containerd`. |
 | `cluster_require.containerd_min_version_required` | Minimum required version when using containerd. |
+| `cluster_require.containerd_v2_min_glibc_version` | Minimum glibc version required by the dynamically linked containerd v2 binary (`"2.35"`, Ubuntu 22.04). Nodes below this must set `cri.containerd.static_binary: true` to use the static asset. |
+| `cluster_require.containerd_v2_min_kernel_version` | Minimum kernel version required by containerd v2 (`4.0.0`), needed by the default overlayfs snapshotter. The static binary does not relax this floor. |
+| `cluster_require.calico_min_x86_64_v2_version` | First Calico minor (`v3.31.0`) whose amd64 binaries require the x86-64-v2 (GOAMD64=v2) microarchitecture level; precheck rejects older CPUs when the selected Calico is at or above this version. |
+| `cluster_require.required_sysctl` | Kernel parameters required by Kubernetes, organized under `keys`, `all`, `ipv4`, and `ipv6`. Managed exclusively by KubeKey and written to `/etc/sysctl.d/zz-kubekey.conf`; `native.sysctl*` entries with the same keys are discarded and cannot override or remove them. |
 | `cluster_require.supported_architectures` | List of supported CPU architectures. |
 | `cluster_require.min_kernel_version` | Minimum required Linux kernel version for nodes. |
 | `cluster_require.calico_allowed_versions` | Compatible Kubernetes version matrix by Calico version. |
@@ -314,6 +394,10 @@ image_registry:
   type: ""
   # Virtual IP (VIP) for high availability of the image registry
   ha_vip: ""
+  # VRRP virtual_router_id (1-255) for Harbor HA keepalived.
+  # Must be unique across every keepalived instance sharing the same L2 network,
+  # otherwise VRRP master election collides and the HA VIP flaps. Defaults to 31.
+  virtual_router_id: 31
   # Image registry authentication settings
   # Note: The 'harbor' section below depends on values computed in this 'auth' section.
   auth:
@@ -404,7 +488,8 @@ image_registry:
 | Parameter | Description |
 |-----------|-------------|
 | `image_registry.type` | Type of image registry to deploy: `harbor`, `docker-registry`, or `""` (use existing registry). |
-| `image_registry.ha_vip` | Virtual IP used when deploying high-availability registries such as Harbor. |
+| `image_registry.ha_vip` | Virtual IP used when deploying a highly available registry such as Harbor. |
+| `image_registry.virtual_router_id` | VRRP `virtual_router_id` (1–255, default `31`) for Harbor HA keepalived. Must be unique across all keepalived instances on the same L2 network, otherwise VRRP master election collides and the VIP flaps. |
 | `image_registry.auth.plain_http` | Whether to use plain HTTP for the registry (no TLS). Defaults to `false`. |
 | `image_registry.auth.registry` | Actual image registry address used by the cluster. If a registry is deployed, it is automatically rendered based on `ha_vip` or node IP; empty in online mode; if zone is `cn`, defaults to `hub.kubesphere.com.cn`. |
 | `image_registry.http_port` | Image registry HTTP service port. When `plain_http=true`, it is derived from the port in `auth.registry` by default, or `80` if no port is specified; empty when `plain_http=false`. Explicit user values still override. |
@@ -801,6 +886,11 @@ kubernetes:
     # Automatically renew service certificates (Note: CA certificates cannot be renewed automatically)
     renew: true
 
+  # Backup configuration for Kubernetes disaster recovery.
+  backup:
+    # Directory for timestamped kubeadm-config backups on control-plane nodes.
+    kubeadm_config_dir: /etc/kubekey/backup/kubernetes
+
   # Customize Kubernetes components via patch files
   patches: []
     # Patches are applied via a directory containing patch files.
@@ -847,8 +937,9 @@ kubernetes:
 | `kubernetes.controller_manager.extra_args` | Extra command-line arguments passed to kube-controller-manager. |
 | `kubernetes.scheduler.extra_args` | Extra command-line arguments passed to kube-scheduler. |
 | `kubernetes.kube_proxy.manage.enabled` | Whether KubeKey takes over the deployment of kube-proxy (instead of the default kubeadm deployment). |
-| `kubernetes.kube_proxy.mode` | Working mode of kube-proxy, `ipvs` or `iptables`. |
-| `kubernetes.kube_proxy.config.iptables` | Detailed configuration items in iptables mode. |
+| `kubernetes.kube_proxy.mode` | Working mode of kube-proxy: `iptables`, `ipvs`, or `nftables`. Baseline default in `builtin/core/roles/defaults/defaults/main/03-kubernetes.yaml` is `ipvs`, overridden to `nftables` by `builtin/core/roles/defaults/vars/v1.{34,35,36,37}.yaml`. Kubernetes v1.34 deprecates ipvs (removed in v1.36) and recommends nftables (GA since v1.33); set this field explicitly to pin a mode. |
+| `kubernetes.kube_proxy.config.iptables` | iptables backend tuning (`masqueradeAll`, `masqueradeBit`, `minSyncPeriod`, `syncPeriod`). Ignored when `mode` is `nftables`, whose defaults are equivalent. |
+| `kubernetes.kube_proxy.config.nftables` | nftables backend tuning. Nest backend keys here when `mode` is `nftables` (`config.iptables` is ignored in that mode). |
 | `kubernetes.kubelet.max_pods` | Maximum number of Pods allowed to be scheduled on a single node. |
 | `kubernetes.kubelet.container_log_max_size` | Maximum size of a single container log file before rotation. |
 | `kubernetes.kubelet.container_log_max_files` | Number of old container log files to retain. |
@@ -875,6 +966,7 @@ kubernetes:
 | `kubernetes.certs.renew` | Whether to automatically renew service certificates in the cluster (CA itself will not be automatically renewed). |
 | `kubernetes.patches` | Patch Kubernetes static Pods or component configurations via files or inline content. |
 | `kubernetes.skip_phases` | List of phases to explicitly skip during `kubeadm init` execution. |
+| `kubernetes.backup.kubeadm_config_dir` | Directory on control-plane nodes for timestamped `kubeadm-config` backups used for disaster recovery (default `/etc/kubekey/backup/kubernetes`). |
 
 ---
 
@@ -1490,6 +1582,11 @@ download:
     calicoctl: >-
       {{- .zone | eq "cn" | ternary (tpl "https://{{ .download.cn_host}}/" .) "https://" -}}
       github.com/projectcalico/calico/releases/download/{{ "{{ .version }}" }}/calicoctl-linux-{{ "{{ .arch }}" }}
+    # Calico v3.32+ splits CRDs into a dedicated chart; install it before the
+    # tigera-operator chart on both fresh install and upgrade.
+    calico_crd: >-
+      {{- .zone | eq "cn" | ternary (tpl "https://{{ .download.cn_host}}/" .) "https://" -}}
+      github.com/projectcalico/calico/releases/download/{{ "{{ .version }}" }}/crd.projectcalico.org.v1-{{ "{{ .version }}" }}.tgz
     # docker-registry package
     docker_registry: >-
       {{- .zone | eq "cn" | ternary (tpl "https://{{ .download.cn_host}}/" .) "https://" -}}
@@ -1899,3 +1996,57 @@ download:
 | `download.images.<chart_name>` | Image mapping keyed by Helm Chart name; value is a mapping from version number to required image list. |
 
 ---
+
+## Version-Specific Defaults (builtin/core/roles/defaults/vars/)
+
+KubeKey loads `builtin/core/roles/defaults/vars/v<major.minor>.yaml` according to `kubernetes.kube_version` (supported minors: v1.23–v1.37). These files override component versions, container image tags, and `kubernetes.kube_proxy.mode` from the base defaults in `builtin/core/roles/defaults/defaults/main/`. Parameters not listed for a given minor fall back to the base defaults.
+
+| Parameter | Default value by Kubernetes version |
+|-----------|-------------------------------------|
+| `cni` | — (mapping) (v1.23-v1.37) |
+| `cni.calico_version` | `v3.25.2` (v1.23) ; `v3.26.5` (v1.24-v1.26) ; `v3.28.5` (v1.27-v1.28) ; `v3.29.7` (v1.29-v1.30) ; `v3.30.7` (v1.31) ; `v3.31.7` (v1.32-v1.33) ; `v3.32.2` (v1.34-v1.37) |
+| `cni.cilium_version` | `1.14.19` (v1.23-v1.25) ; `1.15.19` (v1.26) ; `1.16.19` (v1.27-v1.28) ; `1.17.18` (v1.29) ; `1.18.13` (v1.30) ; `1.19.7` (v1.31-v1.32) ; `1.20.1` (v1.33-v1.37) |
+| `cni.cni_plugins_version` | `v1.9.1` (v1.23-v1.37) |
+| `cni.flannel_version` | `v0.27.4` (v1.23-v1.34) ; `v0.28.9` (v1.35-v1.37) |
+| `cni.kubeovn_version` | `v1.13.15` (v1.23-v1.28) ; `v1.15.0` (v1.29-v1.34) ; `v1.16.2` (v1.35-v1.37) |
+| `cni.multus` | — (mapping) (v1.23-v1.37) |
+| `cni.multus.image` | — (mapping) (v1.23-v1.37) |
+| `cni.multus.image.tag` | `v4.2.4` (v1.23-v1.34) ; `v4.3.0` (v1.35-v1.37) |
+| `cni.spiderpool_version` | `v1.1.1` (v1.23-v1.34) ; `v1.2.2` (v1.35-v1.37) |
+| `cri` | — (mapping) (v1.23-v1.37) |
+| `cri.container_manager` | `docker` (v1.23) ; `containerd` (v1.24-v1.37) |
+| `cri.containerd_version` | `v1.6.21` (v1.23) ; `v1.7.28` (v1.24-v1.29) ; `v2.2.6` (v1.30-v1.35) ; `v2.3.3` (v1.36-v1.37) |
+| `cri.crictl_version` | `v1.23.0` (v1.23) ; `v1.24.0` (v1.24) ; `v1.25.0` (v1.25) ; `v1.26.0` (v1.26) ; `v1.27.0` (v1.27) ; `v1.28.0` (v1.28) ; `v1.29.0` (v1.29) ; `v1.30.0` (v1.30) ; `v1.31.0` (v1.31) ; `v1.32.0` (v1.32) ; `v1.33.0` (v1.33) ; `v1.34.0` (v1.34) ; `v1.35.0` (v1.35) ; `v1.36.0` (v1.36) ; `v1.37.0` (v1.37) |
+| `cri.cridockerd_version` | `v0.4.7` (v1.23-v1.37) |
+| `cri.docker_version` | `23.0.6` (v1.23) ; `28.5.2` (v1.24-v1.29) ; `29.6.2` (v1.30-v1.35) ; `29.7.2` (v1.36-v1.37) |
+| `cri.runc_version` | `v1.1.7` (v1.23) ; `v1.3.3` (v1.24-v1.29) ; `v1.3.6` (v1.30-v1.35) ; `v1.4.3` (v1.36-v1.37) |
+| `dns` | — (mapping) (v1.23-v1.37) |
+| `dns.coredns` | — (mapping) (v1.23-v1.37) |
+| `dns.coredns.image` | — (mapping) (v1.23-v1.37) |
+| `dns.coredns.image.tag` | `v1.8.6` (v1.23-v1.24) ; `v1.9.3` (v1.25-v1.26) ; `v1.10.1` (v1.27-v1.28) ; `v1.11.1` (v1.29) ; `v1.11.3` (v1.30-v1.32) ; `v1.12.0` (v1.33) ; `v1.12.1` (v1.34) ; `v1.13.1` (v1.35) ; `v1.14.2` (v1.36) ; `v1.14.6` (v1.37) |
+| `dns.nodelocaldns` | — (mapping) (v1.23-v1.37) |
+| `dns.nodelocaldns.image` | — (mapping) (v1.23-v1.37) |
+| `dns.nodelocaldns.image.tag` | `1.21.1` (v1.23-v1.24) ; `1.22.8` (v1.25) ; `1.22.13` (v1.26) ; `1.22.20` (v1.27) ; `1.22.23` (v1.28-v1.29) ; `1.22.28` (v1.30) ; `1.23.1` (v1.31-v1.32) ; `1.25.0` (v1.33) ; `1.26.4` (v1.34-v1.35) ; `1.26.7` (v1.36) ; `1.26.8` (v1.37) |
+| `etcd` | — (mapping) (v1.23-v1.37) |
+| `etcd.etcd_version` | `v3.5.6` (v1.23-v1.24) ; `v3.5.9` (v1.25) ; `v3.5.10` (v1.26) ; `v3.5.12` (v1.27) ; `v3.5.15` (v1.28-v1.30) ; `v3.5.24` (v1.31-v1.33) ; `v3.6.5` (v1.34) ; `v3.6.6` (v1.35) ; `v3.6.8` (v1.36) ; `v3.7.0` (v1.37) |
+| `image_registry` | — (mapping) (v1.23-v1.37) |
+| `image_registry.docker_registry_version` | `2.8.3` (v1.23-v1.37) |
+| `image_registry.dockercompose_version` | `v2.20.3` (v1.23-v1.37) |
+| `image_registry.harbor_version` | `v2.15.5` (v1.23-v1.37) |
+| `image_registry.keepalived_version` | `2.3.4` (v1.23-v1.37) |
+| `kubernetes` | — (mapping) (v1.23-v1.37) |
+| `kubernetes.control_plane_endpoint` | — (mapping) (v1.23-v1.37) |
+| `kubernetes.control_plane_endpoint.haproxy` | — (mapping) (v1.23-v1.37) |
+| `kubernetes.control_plane_endpoint.haproxy.image` | — (mapping) (v1.23-v1.37) |
+| `kubernetes.control_plane_endpoint.haproxy.image.tag` | `2.9.6-alpine` (v1.23-v1.37) |
+| `kubernetes.control_plane_endpoint.kube_vip` | — (mapping) (v1.23-v1.37) |
+| `kubernetes.control_plane_endpoint.kube_vip.image` | — (mapping) (v1.23-v1.37) |
+| `kubernetes.control_plane_endpoint.kube_vip.image.tag` | `v0.7.2` (v1.23-v1.37) |
+| `kubernetes.helm_version` | `v3.8.2` (v1.23) ; `v3.10.3` (v1.24-v1.25) ; `v3.11.2` (v1.26) ; `v3.12.1` (v1.27-v1.28) ; `v3.13.3` (v1.29-v1.31) ; `v3.14.3` (v1.32) ; `v3.18.5` (v1.33-v1.37) |
+| `kubernetes.kube_proxy` | — (not set; falls back to base defaults) (v1.23-v1.33) ; — (mapping) (v1.34-v1.37) |
+| `kubernetes.kube_proxy.mode` | — (not set; falls back to base defaults) (v1.23-v1.33) ; `nftables` (v1.34-v1.37) |
+| `kubernetes.sandbox_image` | — (mapping) (v1.23-v1.37) |
+| `kubernetes.sandbox_image.tag` | `3.6` (v1.23) ; `3.7` (v1.24) ; `3.8` (v1.25) ; `3.9` (v1.26-v1.30) ; `3.10` (v1.31-v1.33) ; `3.10.1` (v1.34-v1.35) ; `3.10.2` (v1.36-v1.37) |
+| `storage_class` | — (mapping) (v1.23-v1.37) |
+| `storage_class.localpv_provisioner_version` | `4.4.0` (v1.23-v1.37) |
+| `storage_class.nfs_provisioner_version` | `4.0.18` (v1.23-v1.37) |
