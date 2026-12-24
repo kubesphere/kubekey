@@ -231,12 +231,14 @@ func TestPrecheckNetworkAddressFamilies(t *testing.T) {
 			wantFailed:   []string{"Network | Require IPv6-only node addresses on an IPv6-only cluster"},
 		},
 		{
+			// kubeadm validates podSubnet and serviceSubnet independently, so
+			// address families may differ between them as long as same-family
+			// ranges do not overlap.
 			name:         "dual-stack pod CIDR, IPv4-only service CIDR",
 			podCIDR:      "10.233.64.0/18,fd00::/64",
 			serviceCIDR:  "10.233.0.0/18",
 			internalIPv4: "172.16.0.3",
 			internalIPv6: "fd85::3",
-			wantFailed:   []string{"Network | Ensure pod CIDR and service CIDR use the same address families"},
 		},
 		{
 			name:        "no node address at all",

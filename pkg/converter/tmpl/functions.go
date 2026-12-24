@@ -32,6 +32,8 @@ func funcMap() template.FuncMap {
 	f["fromYaml"] = fromYAML
 	f["fromTOML"] = fromTOML
 	f["ipInCIDR"] = ipInCIDR
+	f["cidrContains"] = cidrContains
+	f["cidrsOverlap"] = cidrsOverlap
 	f["ipFamily"] = ipFamily
 	f["isIP"] = isIP
 	f["isCIDR"] = isCIDR
@@ -200,6 +202,53 @@ func ipInCIDR(cidr string) ([]string, error) {
 	}
 
 	return ips, nil
+}
+
+// cidrContains reports whether addr falls inside any of the comma-separated CIDRs.
+// It uses net.IPNet.Contains for O(1) membership per block instead of expanding
+// the CIDR into every address, so it stays cheap for large ranges such as /18 or /56.
+// An empty addr or a malformed CIDR never matches.
+func cidrContains(cidrs, addr string) bool {
+	if addr == "" {
+		return false
+	}
+	for _, s := range strings.Split(cidrs, ",") {
+		_, network, err := net.ParseCIDR(strings.TrimSpace(s))
+		if err != nil {
+			continue
+		}
+		if network.Contains(net.ParseIP(addr)) {
+			return true
+		}
+	}
+	return false
+}
+
+// cidrsOverlap reports whether any CIDR in a overlaps any CIDR in b within the
+// same address family. Cross-family pairs are ignored. Two CIDRs overlap when
+// one contains the other's network address. Empty or malformed entries are skipped.
+func cidrsOverlap(a, b string) bool {
+	for _, sa := range strings.Split(a, ",") {
+		_, na, err := net.ParseCIDR(strings.TrimSpace(sa))
+		if err != nil {
+			continue
+		}
+		for _, sb := range strings.Split(b, ",") {
+			_, nb, err := net.ParseCIDR(strings.TrimSpace(sb))
+			if err != nil {
+				continue
+			}
+			// Only compare blocks of the same family. Contains handles the family
+			// internally, but an explicit guard keeps the intent clear.
+			if (na.IP.To4() != nil) != (nb.IP.To4() != nil) {
+				continue
+			}
+			if na.Contains(nb.IP) || nb.Contains(na.IP) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ipFamily returns the IP family (IPv4 or IPv6) of the given IP address or IP cidr.

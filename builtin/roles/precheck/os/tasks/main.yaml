@@ -137,7 +137,27 @@
       "native.sysctl", "native.sysctl_ipv4" and "native.sysctl_ipv6" must use sysctl key names
       (letters, digits, '_', '.', '/', '-') and a single-line value without quotes or other
       shell-special characters. Every entry is written to /etc/sysctl.d/zz-kubekey.conf as
-      "key = value".
+      "key = value". Keys listed in cluster_require.required_sysctl are managed by KubeKey
+      and are discarded.
+
+- name: OS | Fail if required Kubernetes sysctl parameters are overridden
+  assert:
+    that: |-
+      {{- $ok := true -}}
+      {{- $required := dict -}}
+      {{- range $k := .cluster_require.required_sysctl.keys | default list -}}
+      {{- $_ := set $required $k true -}}
+      {{- end -}}
+      {{- range $section := list "sysctl" "sysctl_ipv4" "sysctl_ipv6" -}}
+      {{- range $k, $v := index $.native $section | default dict -}}
+      {{- if hasKey $required $k -}}{{- $ok = false -}}{{- end -}}
+      {{- end -}}
+      {{- end -}}
+      {{ $ok }}
+    fail_msg: >-
+      Kernel parameters required by Kubernetes (cluster_require.required_sysctl) cannot be
+      overridden or removed through "native.sysctl", "native.sysctl_ipv4" or
+      "native.sysctl_ipv6". KubeKey always writes them to /etc/sysctl.d/zz-kubekey.conf.
 
 # native.limits entries are written verbatim to /etc/security/limits.d/99-kube.conf
 # as "<user> <type> <item> <value>" lines. PAM ignores a malformed line and the

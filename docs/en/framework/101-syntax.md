@@ -22,10 +22,18 @@ Parses a YAML string into a variable.
 
 ### ipInCIDR
 
-Returns all IP addresses (as an array) within the CIDR range.
+Returns all IP addresses (as an array) within the CIDR range. Use `index` to pick a specific address (for example the CoreDNS service IP). This enumerates every address, so for membership checks on large ranges (e.g. /18 or IPv6 /56) prefer `cidrContains`.
 
 ```yaml
-{{ .cidr_variable | ipInCIDR }}
+{{ index (.cni.service_cidr | ipInCIDR) 2 }}
+```
+
+### cidrContains
+
+Reports whether an IP falls inside a comma-separated list of CIDRs, returning a boolean. Backed by `net.IPNet.Contains`, so it does not enumerate addresses and stays cheap on large ranges.
+
+```yaml
+{{ cidrContains .cidr_variable .ip_address }}
 ```
 
 ### ipFamily

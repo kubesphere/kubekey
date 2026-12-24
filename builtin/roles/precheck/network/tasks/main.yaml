@@ -47,19 +47,17 @@
         fail_msg: >-
           "cni.service_cidr" must be one or two comma-separated CIDRs, in the form ipv4_cidr,
           ipv6_cidr or the dual-stack form ipv4_cidr,ipv6_cidr, but it is "{{ .cni.service_cidr }}".
-    # Pod and Service networking must agree on the address families, otherwise the
-    # cluster ends up with, for example, IPv6 pods served by IPv4 Services.
-    - name: Network | Ensure pod CIDR and service CIDR use the same address families
+    # Pod and Service ranges of the same family must not overlap. Address families
+    # between the two are allowed to differ, so only same-family pairs are compared.
+    - name: Network | Ensure pod CIDR and service CIDR do not overlap
       when:
         - .cni.pod_cidr | empty | not
         - .cni.service_cidr | empty | not
       assert:
-        that:
-          - eq (.cni.pod_cidr | splitList "," | first | ipFamily) (.cni.service_cidr | splitList "," | first | ipFamily)
-          - eq (.cni.pod_cidr | splitList "," | last | ipFamily) (.cni.service_cidr | splitList "," | last | ipFamily)
+        that: cidrsOverlap .cni.pod_cidr .cni.service_cidr | not
         fail_msg: >-
-          "cni.pod_cidr" and "cni.service_cidr" must list the same address families in the same
-          order (IPv4 first), but they are "{{ .cni.pod_cidr }}" and "{{ .cni.service_cidr }}".
+          "cni.pod_cidr" and "cni.service_cidr" must not overlap within the same address
+          family, but they are "{{ .cni.pod_cidr }}" and "{{ .cni.service_cidr }}".
     - name: Network | Ensure pod networking is properly configured for dual-stack
       when:
         - .cni.pod_cidr | empty | not
@@ -125,6 +123,32 @@
           "cni.pod_cidr" is IPv6-only, so node "{{ .inventory_hostname }}" must define
           "internal_ipv6" only, but "internal_ipv4" is also set. Drop "internal_ipv4" or make
           "cni.pod_cidr" and "cni.service_cidr" dual-stack.
+
+# A node address that falls inside the pod or service range collides with addresses
+# CNI hands to pods and with kube-proxy/service routing, so it must be excluded from both.
+- name: Network | Ensure node addresses are outside pod and service CIDRs
+  when: .groups.k8s_cluster | default list | has .inventory_hostname
+  block:
+    - name: Network | Ensure internal_ipv4 is outside pod and service CIDRs
+      when: .internal_ipv4 | empty | not
+      assert:
+        that:
+          - not (cidrContains .cni.pod_cidr .internal_ipv4)
+          - not (cidrContains .cni.service_cidr .internal_ipv4)
+        fail_msg: >-
+          Node "{{ .inventory_hostname }}" internal_ipv4 "{{ .internal_ipv4 }}" falls inside
+          "cni.pod_cidr" "{{ .cni.pod_cidr }}" or "cni.service_cidr" "{{ .cni.service_cidr }}".
+          Node addresses must not overlap the pod or service ranges.
+    - name: Network | Ensure internal_ipv6 is outside pod and service CIDRs
+      when: .internal_ipv6 | empty | not
+      assert:
+        that:
+          - not (cidrContains .cni.pod_cidr .internal_ipv6)
+          - not (cidrContains .cni.service_cidr .internal_ipv6)
+        fail_msg: >-
+          Node "{{ .inventory_hostname }}" internal_ipv6 "{{ .internal_ipv6 }}" falls inside
+          "cni.pod_cidr" "{{ .cni.pod_cidr }}" or "cni.service_cidr" "{{ .cni.service_cidr }}".
+          Node addresses must not overlap the pod or service ranges.
 
 - name: Network | Fail if the selected network plugin is not supported
   run_once: true
