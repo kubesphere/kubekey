@@ -1,0 +1,18 @@
+---
+- name: Binary | Verify if Helm is already installed
+  ignore_errors: true
+  command: helm version --template "{{ "{{" }} .Version {{ "}}" }}"
+  register: helm_install_version
+
+- name: Binary | Install Helm if not present or version mismatch
+  when: or (.helm_install_version.error | empty | not) (.helm_install_version.stdout | ne .kubernetes.helm_version)
+  block:
+    - name: Binary | Copy Helm archive to remote host
+      copy:
+        src: >-
+          {{ .binary_dir }}/helm/{{ .kubernetes.helm_version }}/{{ .binary_type }}/helm-{{ .kubernetes.helm_version }}-linux-{{ .binary_type }}.tar.gz
+        dest: >-
+          {{ .tmp_dir }}/helm-{{ .kubernetes.helm_version }}-linux-{{ .binary_type }}.tar.gz
+    - name: Binary | Extract and install Helm binary
+      command: |
+        tar --strip-components=1 -zxvf {{ .tmp_dir }}/helm-{{ .kubernetes.helm_version }}-linux-{{ .binary_type }}.tar.gz -C /usr/local/bin linux-{{ .binary_type }}/helm

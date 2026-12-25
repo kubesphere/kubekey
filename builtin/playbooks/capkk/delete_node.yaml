@@ -1,0 +1,56 @@
+---
+- name: Clean the bound CAPKK node
+  hosts: ["{{ .node_name }}"]
+  gather_facts: false
+  vars:
+    kubernetes:
+      # Base CRI defaults compare the version for Docker. Use autodetection when unknown.
+      kube_version: '{{ .kube_version | default "0.0.0" }}'
+  pre_tasks:
+    - name: CAPKK cleanup | Validate the binding and operation
+      assert:
+        that:
+          - and (eq .inventory_hostname .node_name) (ne .inventory_hostname "localhost")
+          - not (empty .binding_id)
+          - not (empty .operation_id)
+        fail_msg: CAPKK cleanup requires the bound node_name, binding_id and operation_id.
+  roles:
+    # The role dependency merges the base defaults. Skip the version-specific include.
+    - role: defaults/vars-only
+      when: "false"
+    - role: uninstall/kubernetes/local
+    - role: uninstall/cri
+      when: .delete.cri | default false
+  post_tasks:
+    - name: CAPKK cleanup | Remove bootstrap residues
+      command: |
+        set -e
+        rm -rf /run/kubeadm/
+        rm -f /etc/kubernetes/manifests/kube-vip.yaml
+
+    - name: CAPKK cleanup | Verify kubelet service and managed files are absent
+      command: |
+        set -e
+        state=$(systemctl show -p LoadState --value kubelet.service)
+        if [ "$state" != not-found ]; then
+          printf 'kubelet.service remains (%s)\n' "$state" >&2
+          exit 1
+        fi
+        if pgrep -x kubelet >/dev/null; then
+          printf 'A kubelet process remains\n' >&2
+          exit 1
+        fi
+        for path in /etc/kubernetes/kubelet.conf /etc/kubernetes/manifests/kube-vip.yaml \
+                    /var/lib/kubelet /var/log/pods /run/kubeadm /etc/cni/net.d /opt/cni/bin /var/lib/cni; do
+          if [ -e "$path" ] || [ -L "$path" ]; then
+            printf 'Managed path remains: %s\n' "$path" >&2
+            exit 1
+          fi
+        done
+
+    - name: CAPKK cleanup | Report verified cleanup
+      result: |
+        bindingID: {{ .binding_id | toJson }}
+        operationID: {{ .operation_id | toJson }}
+        targetHost: {{ .inventory_hostname | toJson }}
+        cleaned: true

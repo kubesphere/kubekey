@@ -1,0 +1,33 @@
+---
+# For more information, see: https://github.com/flannel-io/flannel/blob/master/Documentation/kubernetes.md
+
+- name: Flannel | Sync flannel package to remote node
+  copy:
+    src: >-
+      {{ .binary_dir }}/cni/flannel/flannel-{{ .cni.flannel_version }}.tgz
+    dest: >-
+      {{ .component_staging_dir | default "/etc/kubernetes/cni" }}/flannel-{{ .cni.flannel_version }}.tgz
+
+- name: Flannel | Generate flannel custom values file
+  when: .cni.flannel.values | empty | not
+  copy:
+    content: |
+      {{ .cni.flannel.values }}
+    dest: >-
+      {{ .component_staging_dir | default "/etc/kubernetes/cni" }}/flannel-custom-values.yaml
+
+- name: Flannel | Generate default values file for Flannel
+  template:
+    src: values.yaml
+    dest: >-
+      {{ .component_staging_dir | default "/etc/kubernetes/cni" }}/flannel-default-values.yaml
+
+- name: Flannel | Install flannel using Helm
+  command: |
+    set -e
+    staging_dir='{{ .component_staging_dir | default "/etc/kubernetes/cni" | replace "'" "'\"'\"'" }}'
+    # Needs manual creation of namespace to avoid Helm error
+    kubectl{{- with .component_kubeconfig }} --kubeconfig '{{ . | replace "'" "'\"'\"'" }}'{{ end }} create ns kube-flannel --dry-run=client -o yaml |
+      kubectl{{- with .component_kubeconfig }} --kubeconfig '{{ . | replace "'" "'\"'\"'" }}'{{ end }} apply -f -
+    kubectl{{- with .component_kubeconfig }} --kubeconfig '{{ . | replace "'" "'\"'\"'" }}'{{ end }} label --overwrite ns kube-flannel pod-security.kubernetes.io/enforce=privileged
+    helm{{- with .component_kubeconfig }} --kubeconfig '{{ . | replace "'" "'\"'\"'" }}'{{ end }} upgrade --install --reuse-values --create-namespace --namespace kube-flannel flannel "$staging_dir"/flannel-{{ .cni.flannel_version }}.tgz -f "$staging_dir"/flannel-default-values.yaml {{ if .cni.flannel.values | empty | not }}-f "$staging_dir"/flannel-custom-values.yaml{{ end }}

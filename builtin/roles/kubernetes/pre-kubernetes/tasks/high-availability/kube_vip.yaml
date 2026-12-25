@@ -1,0 +1,19 @@
+- include_tasks: kube_vip_interface.yaml
+  when: .kube_vip_interface | default "" | empty
+
+# Resolve endpoint-derived defaults against the effective host variables.
+- name: Kubevip | Set endpoint-derived VIP defaults
+  set_fact:
+    kubernetes:
+      control_plane_endpoint:
+        kube_vip:
+          env:
+            port: '{{ .kubernetes.control_plane_endpoint.port | toString | toJson }}'
+            lb_port: '{{ .kubernetes.control_plane_endpoint.port | toString | toJson }}'
+            vip_cidr: '{{ contains ":" .kubernetes.control_plane_endpoint.kube_vip.address | ternary "128" "32" | toJson }}'
+
+- name: Kubevip | Generate kube-vip manifest file
+  template:
+    src: >-
+      {{ .pre_kubernetes_template_prefix | default "" }}kubevip/kubevip.{{ .kubernetes.control_plane_endpoint.kube_vip.mode }}
+    dest: /etc/kubernetes/manifests/kube-vip.yaml

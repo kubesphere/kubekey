@@ -1,0 +1,95 @@
+{{- $capkkAccount := default "capkk-controller-manager" .Values.capkkControllerManager.serviceAccount.name -}}
+{{- $kkAccount := default "kk-controller-manager" .Values.kkControllerManager.serviceAccount.name -}}
+{{- if eq $capkkAccount $kkAccount -}}
+{{- fail "CAPKK and KubeKey must use distinct ServiceAccounts" -}}
+{{- end -}}
+{{- range $name, $manager := include "capkk.managers" . | fromYaml }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "capkk.labels" $ | nindent 4 }}
+spec:
+  replicas: {{ $manager.replicas }}
+  selector:
+    matchLabels:
+      {{- include "capkk.labels" $ | nindent 6 }}
+      app: {{ $name }}
+  template:
+    metadata:
+      labels:
+        {{- include "capkk.labels" $ | nindent 8 }}
+        app: {{ $name }}
+      annotations:
+        checksum/capkk-config: {{ include (print $.Template.BasePath "/configmap.yaml") $ | sha256sum }}
+    spec:
+      serviceAccountName: {{ default $name $manager.serviceAccount.name | quote }}
+      terminationGracePeriodSeconds: 10
+      tolerations:
+        - effect: NoSchedule
+          key: node-role.kubernetes.io/master
+        - effect: NoSchedule
+          key: node-role.kubernetes.io/control-plane
+      containers:
+        - name: controller-manager
+          image: {{ printf "%s:%s" $manager.image.repository (default $.Chart.AppVersion $manager.image.tag | toString) | quote }}
+          imagePullPolicy: {{ $manager.image.pullPolicy }}
+          command:
+            - controller-manager
+            - --leader-election
+            - --leader-election-id={{ include "capkk.leaseName" $name }}
+            - --v=4
+          env:
+            - name: CAPKK_CONFIG_FILE
+              value: /etc/capkk/config/config.yaml
+            {{- if eq $name "capkk-controller-manager" }}
+            - name: CAPKK_CONTROLLER_USERNAME
+              value: {{ printf "system:serviceaccount:%s:%s" $.Release.Namespace $capkkAccount | quote }}
+            {{- end }}
+            - name: EXECUTOR_IMAGE
+              value: {{ printf "%s:%s" $.Values.executor.image.repository (default $.Chart.AppVersion $.Values.executor.image.tag | toString) | quote }}
+            - name: EXECUTOR_IMAGE_PULLPOLICY
+              value: {{ $.Values.executor.pullPolicy | quote }}
+            - name: EXECUTOR_VERBOSE
+              value: {{ $.Values.executor.verbose | quote }}
+          resources:
+            {{- toYaml $manager.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 9440
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 9440
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: cert
+              mountPath: /tmp/k8s-webhook-server/serving-certs
+              readOnly: true
+            - name: capkk-config
+              mountPath: /etc/capkk/config
+              readOnly: true
+            - name: capkk-defaults
+              mountPath: /etc/capkk/defaults
+              readOnly: true
+      volumes:
+        - name: cert
+          secret:
+            secretName: {{ $.Values.webhook.secretName }}
+        - name: capkk-config
+          configMap:
+            name: capkk-config
+        - name: capkk-defaults
+          configMap:
+            name: capkk-defaults
+            optional: true
+{{- end }}

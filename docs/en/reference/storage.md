@@ -4,9 +4,9 @@ This document describes how to configure disk formatting and multipath blacklist
 
 Related implementation:
 
-- Disk formatting role: `builtin/core/roles/native/storage`
-- Multipath configuration role: `builtin/core/roles/native/multipath`
-- Precheck role: `builtin/core/roles/precheck/storage`
+- Disk formatting role: `builtin/roles/native/storage`
+- Multipath configuration role: `builtin/roles/native/multipath`
+- Precheck role: `builtin/roles/precheck/storage`
 
 When a host defines `storage` or `kubernetes.storage_disks`, the `native` role formats disks before other initialization steps. The `precheck` role validates the configuration first.
 

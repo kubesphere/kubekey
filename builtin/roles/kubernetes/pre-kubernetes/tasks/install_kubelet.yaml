@@ -1,0 +1,29 @@
+# kubelet systemd units must always be present (idempotent).
+# Even when the download role pre-stages the kubelet binary (so the version check
+# above matches and the binary is not re-copied), kubeadm init/join still needs the
+# kubelet.service unit in order to systemctl start kubelet. If the unit is missing,
+# the kubelet-check fails and create cluster aborts at init.
+- name: Binary | Check kubelet service unit presence
+  command: systemctl show -p LoadState --value kubelet.service
+  register: kubelet_unit_state
+  ignore_errors: true
+
+- name: Binary | Ensure kubelet systemd units are present
+  when: .kubelet_unit_state.stdout | ne "loaded"
+  block:
+    - name: Binary | Install the bound kubelet launcher
+      when: .kubernetes.kubelet.provider_id | default "" | empty | not
+      copy:
+        src: '{{ .pre_kubernetes_file_prefix | default "" }}kubelet-with-provider-id.sh'
+        dest: /usr/local/bin/kubelet-with-provider-id
+        mode: 0755
+    - name: Binary | Deploy kubelet environment configuration
+      template:
+        src: '{{ .pre_kubernetes_template_prefix | default "" }}kubelet/kubelet.env'
+        dest: /etc/systemd/system/kubelet.service.d/10-kubeadm.conf
+    - name: Binary | Copy kubelet systemd service file
+      copy:
+        src: '{{ .pre_kubernetes_file_prefix | default "" }}kubelet.service'
+        dest: /etc/systemd/system/kubelet.service
+    - name: Binary | Reload systemd and enable kubelet service
+      command: systemctl daemon-reload && systemctl enable kubelet.service

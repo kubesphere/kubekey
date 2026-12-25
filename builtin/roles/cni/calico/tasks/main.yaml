@@ -1,0 +1,88 @@
+---
+- name: Calico | Install the node's calicoctl binary
+  when: not (.skip_node_binaries | default false)
+  block:
+    - name: Calico | Check if calicoctl is installed
+      ignore_errors: true
+      command: calicoctl version
+      register: calicoctl_install_version
+      register_type: yaml
+
+    - name: Calico | Install calicoctl if it is not present
+      when: .calicoctl_install_version.error | empty | not
+      block:
+        - name: Calico | Copy calicoctl binary to remote node
+          copy:
+            src: >-
+              {{ .binary_dir }}/cni/calico/{{ .cni.calico_version }}/{{ .binary_type }}/calicoctl-linux-{{ .binary_type }}
+            dest: /usr/local/bin/calicoctl
+            mode: 0755
+
+- name: Calico | Copy Calico Helm package to remote node
+  copy:
+    src: >-
+      {{ .binary_dir }}/cni/calico/tigera-operator-{{ .cni.calico_version }}.tgz
+    dest: >-
+      {{ .component_staging_dir | default "/etc/kubernetes/cni" }}/tigera-operator-{{ .cni.calico_version }}.tgz
+
+# Calico v3.32+ moved CRDs out of the tigera-operator chart into a dedicated
+# chart (crd.projectcalico.org.v1); copy and apply it before Helm so that the
+# operator's CustomResources can be mapped. Matches Calico's documented flow:
+#   helm template calico-crds ... | kubectl apply --server-side -f -
+- name: Calico | Copy Calico CRD Helm package to remote node (v3.32+)
+  when: .cni.calico_version | semverCompare ">=3.32.0"
+  copy:
+    src: >-
+      {{ .binary_dir }}/cni/calico/crd.projectcalico.org.v1-{{ .cni.calico_version }}.tgz
+    dest: >-
+      {{ .component_staging_dir | default "/etc/kubernetes/cni" }}/crd.projectcalico.org.v1-{{ .cni.calico_version }}.tgz
+
+- name: Calico | Apply Calico CRDs from the CRD chart (v3.32+ no longer bundles CRDs)
+  when: .cni.calico_version | semverCompare ">=3.32.0"
+  command: |
+    set -e
+    staging_dir='{{ .component_staging_dir | default "/etc/kubernetes/cni" | replace "'" "'\"'\"'" }}'
+    rm -rf "$staging_dir"/calico-crds-{{ .cni.calico_version }}
+    mkdir -p "$staging_dir"/calico-crds-{{ .cni.calico_version }}
+    tar xzf "$staging_dir"/crd.projectcalico.org.v1-{{ .cni.calico_version }}.tgz -C "$staging_dir"/calico-crds-{{ .cni.calico_version }}
+    kubectl{{- with .component_kubeconfig }} --kubeconfig '{{ . | replace "'" "'\"'\"'" }}'{{ end }} apply --server-side --force-conflicts -f "$staging_dir"/calico-crds-{{ .cni.calico_version }}/crd.projectcalico.org.v1/templates/
+
+- name: Calico | Generate custom values file for Calico
+  when: .cni.calico.values | empty | not
+  copy:
+    content: |
+      {{ .cni.calico.values }}
+    dest: >-
+      {{ .component_staging_dir | default "/etc/kubernetes/cni" }}/calico-custom-values.yaml
+
+- name: Calico | Generate default values file for Calico
+  template:
+    src: values.yaml
+    dest: >-
+      {{ .component_staging_dir | default "/etc/kubernetes/cni" }}/calico-default-values.yaml
+
+# Helm only installs CRDs from a chart's crds/ directory on the *install* path.
+# When upgrading an existing release (e.g. v3.25.2 -> v3.31.3), the upgrade path
+# skips crds/, so newly introduced CRDs (Goldmane/Whisker in operator.tigera.io/v1)
+# are never registered and `helm upgrade` fails with "no matches for kind ...".
+# Apply the chart's CRDs explicitly (matching Calico's documented upgrade flow)
+# before the operator upgrade so the new kinds exist when Helm applies them.
+# This only applies to charts < v3.32; v3.32+ charts no longer bundle CRDs and
+# are handled by the dedicated crd.projectcalico.org.v1 chart task above.
+- name: Calico | Apply Calico CRDs before Helm upgrade (Helm skips new CRDs on upgrade)
+  when:
+    - .upgrade.cni | default false
+    - .cni.calico_version | semverCompare "<3.32.0"
+  command: |
+    set -e
+    staging_dir='{{ .component_staging_dir | default "/etc/kubernetes/cni" | replace "'" "'\"'\"'" }}'
+    rm -rf "$staging_dir"/calico-crds-{{ .cni.calico_version }}
+    mkdir -p "$staging_dir"/calico-crds-{{ .cni.calico_version }}
+    tar xzf "$staging_dir"/tigera-operator-{{ .cni.calico_version }}.tgz -C "$staging_dir"/calico-crds-{{ .cni.calico_version }}
+    kubectl{{- with .component_kubeconfig }} --kubeconfig '{{ . | replace "'" "'\"'\"'" }}'{{ end }} apply --server-side --force-conflicts -f "$staging_dir"/calico-crds-{{ .cni.calico_version }}/tigera-operator/crds/
+
+- name: Calico | Deploy Calico using Helm
+  command: |
+    set -e
+    staging_dir='{{ .component_staging_dir | default "/etc/kubernetes/cni" | replace "'" "'\"'\"'" }}'
+    helm{{- with .component_kubeconfig }} --kubeconfig '{{ . | replace "'" "'\"'\"'" }}'{{ end }} upgrade --install --reuse-values --create-namespace --namespace tigera-operator calico "$staging_dir"/tigera-operator-{{ .cni.calico_version }}.tgz -f "$staging_dir"/calico-default-values.yaml {{ if .cni.calico.values | empty | not }}-f "$staging_dir"/calico-custom-values.yaml{{ end }}

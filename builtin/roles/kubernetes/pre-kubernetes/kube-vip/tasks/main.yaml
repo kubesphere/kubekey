@@ -1,0 +1,3 @@
+- include_tasks: ../../tasks/high-availability/kube_vip.yaml
+  vars:
+    pre_kubernetes_template_prefix: ../../templates/

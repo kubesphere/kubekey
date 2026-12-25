@@ -1,0 +1,25 @@
+---
+- name: Kubernetes | Terminate residual control plane and kubelet processes
+  ignore_errors: true
+  command: |
+    pgrep -x 'kube-apiserver|kube-scheduler|kubelet' | xargs -r kill -9
+    # Linux truncates the process name to 15 bytes. Check the executable for this name.
+    for pid in $(pgrep -x kube-controller); do
+      exe=$(readlink "/proc/$pid/exe") || continue
+      case "${exe##*/}" in
+        kube-controller-manager|'kube-controller-manager (deleted)') kill -9 "$pid" ;;
+      esac
+    done
+
+- name: Kubernetes | Remove all residual Kubernetes files and directories
+  command: |
+    set -e
+    rm -rf /var/lib/kubelet/
+    # If /var/log/pods/ is not cleaned up, static pods may accumulate unexpected restarts due to lingering log files interfering with their lifecycle.
+    rm -rf /var/log/pods/
+    rm -rf /etc/kubernetes/
+    for bin in kubeadm kubelet kubectl; do
+      if path=$(command -v $bin 2>/dev/null); then
+        rm -f "$path"
+      fi
+    done

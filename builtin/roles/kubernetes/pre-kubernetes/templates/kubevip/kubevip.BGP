@@ -1,0 +1,74 @@
+{{- $vip := .kubernetes.control_plane_endpoint.kube_vip -}}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: kube-vip
+  namespace: kube-system
+spec:
+  containers:
+  - args:
+    - manager
+    env:
+    - name: vip_arp
+      value: "false"
+    - name: vip_interface
+      value: {{ .kube_vip_interface }}
+{{- range $k, $v := .kubernetes.control_plane_endpoint.kube_vip.env }}
+    - name: {{ $k }}
+      value: "{{ $v }}"
+{{- end }}
+    - name: bgp_enable
+      value: "true"
+    - name: bgp_routerid
+      value: |
+        {{- $ips := list }}
+        {{- range .groups.kube_control_plane | default list }}
+            {{- $ips = append $ips (index $.hostvars . "internal_ipv4") }}
+        {{- end }}
+        {{ $ips | join "," }}
+    - name: bgp_as
+      value: "65000"
+    - name: bgp_peeraddress
+      value: ""
+    - name: bgp_peerpass
+      value: ""
+    - name: bgp_peeras
+      value: "65000"
+    - name: bgp_peers
+      value: |
+        {{- $ips := list }}
+        {{- range .groups.kube_control_plane | default list }}
+            {{- $ips = append $ips (printf "%s:65000::false" (index $.hostvars . "internal_ipv4")) }}
+        {{- end }}
+        {{ $ips | join "," }}
+    - name: lb_fwdmethod
+      value: local
+    - name: address
+      value: {{ $vip.address | quote }}
+    - name: prometheus_server
+      value: :2112
+    image: {{ .kubernetes.control_plane_endpoint.kube_vip.image.registry }}/{{ .kubernetes.control_plane_endpoint.kube_vip.image.repository }}:{{ .kubernetes.control_plane_endpoint.kube_vip.image.tag }}
+    imagePullPolicy: IfNotPresent
+    name: kube-vip
+    resources: {}
+    securityContext:
+      capabilities:
+        add:
+        - NET_ADMIN
+        - NET_RAW
+    volumeMounts:
+    - mountPath: /etc/kubernetes/admin.conf
+      name: kubeconfig
+      readOnly: true
+  hostAliases:
+  - hostnames:
+    - kubernetes
+    ip: 127.0.0.1
+  hostNetwork: true
+  volumes:
+  - hostPath:
+      path: /etc/kubernetes/{{ .kube_vip_use_super_admin | default false | toBool | ternary "super-admin.conf" "admin.conf" }}
+      type: FileOrCreate
+    name: kubeconfig
+status: {}

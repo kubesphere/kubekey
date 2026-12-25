@@ -5,8 +5,7 @@ import "testing"
 // dockerInstallCond is the install/provision gate used by the Docker roles. It
 // evaluates to true (do the install/config work) whenever the client-side docker
 // version probe differs from the pinned cri.docker_version. Mirror of
-// builtin/core/roles/cri/docker/tasks/main.yaml and
-// builtin/capkk/roles/install/cri/tasks/install_docker.yaml (they use .cri.docker_version
+// builtin/roles/cri/docker/tasks/main.yaml (uses .cri.docker_version
 // and bare .docker_version respectively).
 const dockerInstallCond = `or (.docker_install_version.error | empty | not) (.docker_install_version.stdout | ne .cri.docker_version)`
 

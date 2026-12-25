@@ -1,0 +1,6 @@
+apiVersion: v2
+name: capkk
+description: Cluster API Provider KubeKey and its KubeKey controller
+type: application
+version: 1.0.0
+appVersion: "dev"

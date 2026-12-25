@@ -1,0 +1,27 @@
+- name: LocalPV | Copy the LocalPV provisioner Helm chart to the remote host
+  copy:
+    src: >-
+      {{ .binary_dir }}/storageclass/local/localpv-provisioner-{{ .storage_class.localpv_provisioner_version }}.tgz
+    dest: >-
+      {{ .component_staging_dir | default "/etc/kubernetes/storageclass" }}/localpv-provisioner-{{ .storage_class.localpv_provisioner_version }}.tgz
+
+- name: LocalPV | Create the LocalPV custom Helm values file
+  when: .storage_class.local.values | empty | not
+  copy:
+    content: |
+      {{ .storage_class.local.values }}
+    dest: >-
+      {{ .component_staging_dir | default "/etc/kubernetes/storageclass" }}/localpv-custom-values.yaml
+
+- name: LocalPV | Generate the default Helm values file for LocalPV
+  template:
+    src: values.yaml
+    dest: >-
+      {{ .component_staging_dir | default "/etc/kubernetes/storageclass" }}/localpv-default-values.yaml
+
+- name: LocalPV | Deploy the LocalPV provisioner with Helm
+  command: |
+    set -e
+    staging_dir='{{ .component_staging_dir | default "/etc/kubernetes/storageclass" | replace "'" "'\"'\"'" }}'
+    helm{{- with .component_kubeconfig }} --kubeconfig '{{ . | replace "'" "'\"'\"'" }}'{{ end }} upgrade --install localpv-provisioner "$staging_dir"/localpv-provisioner-{{ .storage_class.localpv_provisioner_version }}.tgz --namespace kube-system \
+      -f "$staging_dir"/localpv-default-values.yaml {{ if .storage_class.local.values | empty | not }}-f "$staging_dir"/localpv-custom-values.yaml{{ end }}

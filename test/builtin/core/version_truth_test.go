@@ -25,7 +25,7 @@ limitations under the License.
 //	                                                 `kk artifact` / `kk pull`
 //	roles/defaults/vars/v1.<minor>.yaml              the runtime source of truth,
 //	                                                 read by `kk create` / `kk upgrade`
-//	builtin/core/defaults/config/v1.<minor>.yaml     the example values printed by
+//	builtin/defaults/config/v1.<minor>.yaml     the example values printed by
 //	                                                 `kk create config`
 //	roles/defaults/defaults/main/10-download.yaml    the image manifest keys, i.e.
 //	                                                 what the mirror is asked to carry
@@ -59,7 +59,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/yaml"
 
-	core "github.com/kubesphere/kubekey/v4/builtin/core"
+	builtin "github.com/kubesphere/kubekey/v4/builtin"
 )
 
 // versionTruthField describes one `$default_<name>_version` accumulator of
@@ -123,7 +123,7 @@ var (
 func parseManifestVersionBlocks(t *testing.T) (map[int]map[string][]string, []int) {
 	t.Helper()
 
-	raw, err := core.BuiltinPlaybook.ReadFile("roles/defaults/templates/manifests.yaml")
+	raw, err := builtin.BuiltinPlaybook.ReadFile("roles/defaults/templates/manifests.yaml")
 	require.NoError(t, err, "manifests template must be embedded")
 
 	blocks := make(map[int]map[string][]string)
@@ -157,7 +157,7 @@ func parseManifestVersionBlocks(t *testing.T) (map[int]map[string][]string, []in
 func varsVersion(t *testing.T, minor int, path ...string) (string, bool) {
 	t.Helper()
 
-	raw, err := core.BuiltinPlaybook.ReadFile(fmt.Sprintf("roles/defaults/vars/v1.%d.yaml", minor))
+	raw, err := builtin.BuiltinPlaybook.ReadFile(fmt.Sprintf("roles/defaults/vars/v1.%d.yaml", minor))
 	require.NoError(t, err, "vars overlay must be embedded for minor %d", minor)
 
 	var doc map[string]interface{}
@@ -173,7 +173,7 @@ func varsVersion(t *testing.T, minor int, path ...string) (string, bool) {
 func downloadImageKeys(t *testing.T) map[string]map[string]bool {
 	t.Helper()
 
-	raw, err := core.BuiltinPlaybook.ReadFile("roles/defaults/defaults/main/10-download.yaml")
+	raw, err := builtin.BuiltinPlaybook.ReadFile("roles/defaults/defaults/main/10-download.yaml")
 	require.NoError(t, err, "image manifest must be embedded")
 
 	var doc map[string]interface{}
@@ -203,7 +203,7 @@ func downloadImageKeys(t *testing.T) map[string]map[string]bool {
 func configDocVersion(t *testing.T, minor int, cni string) (string, bool) {
 	t.Helper()
 
-	raw, err := core.Defaults.ReadFile(fmt.Sprintf("defaults/config/v1.%d.yaml", minor))
+	raw, err := builtin.Defaults.ReadFile(fmt.Sprintf("defaults/config/v1.%d.yaml", minor))
 	require.NoError(t, err, "create-config template must be embedded for minor %d", minor)
 
 	re := regexp.MustCompile(fmt.Sprintf(configVersionReFormat, regexp.QuoteMeta(cni)))

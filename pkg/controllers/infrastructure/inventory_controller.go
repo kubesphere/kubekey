@@ -2,19 +2,17 @@ package infrastructure
 
 import (
 	"context"
-	"fmt"
+	"reflect"
+	"time"
 
 	"github.com/cockroachdb/errors"
 	capkkinfrav1beta1 "github.com/kubesphere/kubekey/api/capkk/infrastructure/v1beta1"
 	kkcorev1 "github.com/kubesphere/kubekey/api/core/v1"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/client-go/tools/events"
-	"k8s.io/klog/v2"
-	"k8s.io/utils/ptr"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/util/retry"
 	clusterv1beta1 "sigs.k8s.io/cluster-api/api/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
@@ -22,423 +20,383 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
-	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/kubesphere/kubekey/v4/cmd/controller-manager/app/options"
 	_const "github.com/kubesphere/kubekey/v4/pkg/const"
-	"github.com/kubesphere/kubekey/v4/pkg/controllers/util"
+	"github.com/kubesphere/kubekey/v4/pkg/controllers/ownerref"
 )
 
-// InventoryReconciler reconciles a Inventory object
+const inventoryPollInterval = 15 * time.Second
+
+// InventoryReconciler owns CAPKK Inventory allocation, checks and retirement.
 type InventoryReconciler struct {
 	ctrlclient.Client
-	events.EventRecorder
+	APIReader  ctrlclient.Reader
+	NodeReader WorkloadNodeReader
+	migrations []migrationGrant
 }
 
 var _ options.Controller = &InventoryReconciler{}
-var _ reconcile.Reconciler = &InventoryReconciler{}
 
-// HostSelectorFunc is a type alias for a function that selects and synchronizes hosts from the given inventory.
-//
-// This function is responsible for ensuring that the number of hosts in a specified group
-// within the inventory matches the desired count provided by the groupHosts parameter.
-//
-// Parameters:
-// - ctx: The context for managing deadlines, cancelation signals, and other request-scoped values.
-// - groupName: The name of the host group within the inventory to be synchronized.
-// - groupHostNum: The number of hosts in the specified group.
-// - inventory: A pointer to the Inventory object (kkcorev1.Inventory) from which hosts will be selected or synchronized.
-type HostSelectorFunc = func(ctx context.Context, groupName string, groupHostNum int, inventory *kkcorev1.Inventory) []string
-
-// Name implements controllers.typeController.
-// Subtle: this method shadows the method (*Scheme).Name of InventoryReconciler.Scheme.
 func (r *InventoryReconciler) Name() string {
 	return "inventory-reconciler"
 }
 
-// SetupWithManager implements controllers.typeController.
 func (r *InventoryReconciler) SetupWithManager(mgr manager.Manager, o options.ControllerManagerServerOptions) error {
 	r.Client = mgr.GetClient()
-	r.EventRecorder = mgr.GetEventRecorder(r.Name())
+	r.APIReader = mgr.GetAPIReader()
+	var err error
+	r.migrations, err = migrationGrants()
+	if err != nil {
+		return err
+	}
+	enqueue := handler.EnqueueRequestsFromMapFunc(r.objectToInventoryMapFunc)
 
 	return ctrl.NewControllerManagedBy(mgr).
-		WithOptions(ctrlcontroller.Options{
-			MaxConcurrentReconciles: o.MaxConcurrentReconciles,
-		}).
+		WithOptions(ctrlcontroller.Options{MaxConcurrentReconciles: o.MaxConcurrentReconciles}).
 		For(&kkcorev1.Inventory{}).
-		// Watches kkmachine to sync group.
-		Watches(&capkkinfrav1beta1.KKMachine{}, handler.EnqueueRequestsFromMapFunc(r.objectToInventoryMapFunc)).
-		// Watch Playbook to sync inventory status.
-		Watches(&kkcorev1.Playbook{}, handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, obj ctrlclient.Object) []ctrl.Request {
-			// only need host check playbook.
-			inventory := &kkcorev1.Inventory{}
-			if err := util.GetOwnerFromObject(ctx, r.Client, obj, inventory); err == nil {
-				return []ctrl.Request{{NamespacedName: ctrlclient.ObjectKeyFromObject(inventory)}}
-			}
-
-			return nil
-		})).
+		Watches(&capkkinfrav1beta1.KKMachine{}, enqueue).
+		Watches(&clusterv1beta1.Machine{}, enqueue).
+		Watches(&capkkinfrav1beta1.KKCluster{}, enqueue).
+		Watches(&clusterv1beta1.Cluster{}, enqueue).
+		Watches(&corev1.Secret{}, enqueue).
+		Watches(&kkcorev1.Playbook{}, enqueue).
 		Complete(r)
 }
 
-// ownerToInventoryMapFunc returns a function that maps the owner of an object to its corresponding Inventory.
-// the owner usally is a KKCluster.
-func (r *InventoryReconciler) objectToInventoryMapFunc(ctx context.Context, obj ctrlclient.Object) []ctrl.Request {
-	// get clusterName from object label.
-	clusterName := obj.GetLabels()[clusterv1beta1.ClusterNameLabel]
-	if clusterName == "" {
-		return nil
+func (r *InventoryReconciler) reader() ctrlclient.Reader {
+	if r.APIReader != nil {
+		return r.APIReader
 	}
 
-	// inventory
-	invlist := &kkcorev1.InventoryList{}
-	if err := r.List(ctx, invlist, ctrlclient.MatchingLabels{
-		clusterv1beta1.ClusterNameLabel: clusterName,
-	}); err != nil {
+	return r.Client
+}
+
+func (r *InventoryReconciler) objectToInventoryMapFunc(ctx context.Context, obj ctrlclient.Object) []ctrl.Request {
+	if obj.GetNamespace() == "" {
 		return nil
 	}
-	reqs := make([]ctrl.Request, 0)
-	for _, inventory := range invlist.Items {
-		reqs = append(reqs, ctrl.Request{NamespacedName: ctrlclient.ObjectKeyFromObject(&inventory)})
+	invs := &kkcorev1.InventoryList{}
+	if err := r.reader().List(ctx, invs, ctrlclient.InNamespace(obj.GetNamespace())); err != nil {
+		return nil
+	}
+	var reqs []ctrl.Request
+	for i := range invs.Items {
+		inv := &invs.Items[i]
+		scope, err := r.inventoryScope(ctx, inv)
+		if err != nil || scope == nil {
+			continue
+		}
+		match := false
+		switch obj := obj.(type) {
+		case *clusterv1beta1.Cluster:
+			match = obj.Name == scope.Name && obj.UID == scope.Cluster.UID
+		case *capkkinfrav1beta1.KKCluster:
+			match = obj.Name == scope.KKCluster.Name && obj.UID == scope.KKCluster.UID
+		case *clusterv1beta1.Machine:
+			match = hasRecordedMachine(inv, obj)
+			if !match && r.currentInventoryEvent(ctx, obj) {
+				match, _ = r.machineInCluster(ctx, scope, obj)
+			}
+		case *capkkinfrav1beta1.KKMachine:
+			match = hasRecordedMachine(inv, obj)
+			if !match && r.currentInventoryEvent(ctx, obj) {
+				machine := &clusterv1beta1.Machine{}
+				ref := metav1.GetControllerOfNoCopy(obj)
+				if ref != nil && ownerKind(*ref, clusterv1beta1.GroupVersion.Group, "Machine") &&
+					r.reader().Get(ctx, ctrlclient.ObjectKey{Namespace: obj.Namespace, Name: ref.Name}, machine) == nil &&
+					machineRefMatches(machine, obj) {
+					match, _ = r.machineInCluster(ctx, scope, machine)
+				}
+			}
+		case *corev1.Secret:
+			match = inventoryUsesSecret(scope, obj.Name)
+		case *kkcorev1.Playbook:
+			match = ownerref.HasControllerOwner(obj, inv)
+		}
+		if match {
+			reqs = append(reqs, ctrl.Request{NamespacedName: ctrlclient.ObjectKeyFromObject(inv)})
+		}
 	}
 
 	return reqs
 }
 
-// Reconcile implements controllers.typeController.
-func (r *InventoryReconciler) Reconcile(ctx context.Context, req reconcile.Request) (_ reconcile.Result, retErr error) {
-	inventory := &kkcorev1.Inventory{}
-	if err := r.Get(ctx, req.NamespacedName, inventory); err != nil {
-		if !apierrors.IsNotFound(err) {
-			return ctrl.Result{}, errors.Wrapf(err, "failed to get inventory %q", req.String())
+func (r *InventoryReconciler) currentInventoryEvent(ctx context.Context, obj ctrlclient.Object) bool {
+	current := obj.DeepCopyObject().(ctrlclient.Object)
+	return obj.GetUID() != "" && r.reader().Get(ctx, ctrlclient.ObjectKeyFromObject(obj), current) == nil &&
+		current.GetUID() == obj.GetUID()
+}
+
+// inventoryScope resolves the ownership chain without requiring a control plane
+// or MachineDeployment to exist.
+func (r *InventoryReconciler) inventoryScope(ctx context.Context, inv *kkcorev1.Inventory) (*clusterScope, error) {
+	if source := kkcorev1.SourceOf(inv); source != "" && source != kkcorev1.SourceCapkk {
+		return nil, nil
+	}
+	owner := metav1.GetControllerOfNoCopy(inv)
+	if inv.Namespace == "" || inv.UID == "" || owner == nil ||
+		!ownerKind(*owner, capkkinfrav1beta1.SchemeGroupVersion.Group, "KKCluster") {
+		return nil, nil
+	}
+	namespace := inv.Namespace
+	infra := &capkkinfrav1beta1.KKCluster{}
+	if err := r.reader().Get(ctx, ctrlclient.ObjectKey{Namespace: namespace, Name: owner.Name}, infra); err != nil {
+		return nil, errors.Wrap(err, "get Inventory's KKCluster")
+	}
+	if !ownerref.HasControllerOwner(inv, infra) {
+		return nil, errors.New("Inventory owner no longer matches KKCluster identity")
+	}
+
+	var clusterOwner *metav1.OwnerReference
+	for i := range infra.OwnerReferences {
+		if ownerKind(infra.OwnerReferences[i], clusterv1beta1.GroupVersion.Group, "Cluster") {
+			clusterOwner = &infra.OwnerReferences[i]
+
+			break
 		}
+	}
+	if clusterOwner == nil {
+		return nil, errors.New("waiting for KKCluster's Cluster owner")
+	}
+	req := ctrl.Request{NamespacedName: ctrlclient.ObjectKey{Namespace: namespace, Name: clusterOwner.Name}}
+	cluster := &clusterv1beta1.Cluster{}
+	if err := r.reader().Get(ctx, req.NamespacedName, cluster); err != nil {
+		return nil, errors.Wrap(err, "get KKCluster's Cluster")
+	}
+	spec, err := capkkinfrav1beta1.GetInventoryCAPKKSpec(inv)
+	if err != nil {
+		return nil, err
+	}
+	status, err := capkkinfrav1beta1.GetInventoryCAPKKStatus(inv)
+	if err != nil {
+		return nil, err
+	}
+	if !ownerref.MatchesOwnerRef(*clusterOwner, cluster) ||
+		!matchesInventoryRef(cluster.Spec.InfrastructureRef, namespace, infra, capkkinfrav1beta1.SchemeGroupVersion.Group, "KKCluster") ||
+		spec != nil && spec.ClusterUID != cluster.UID {
+		return nil, errors.New("Inventory ownership no longer matches Cluster identity")
+	}
 
+	return &clusterScope{Request: req, Cluster: cluster, KKCluster: infra, Inventory: inv, inventorySpec: spec, inventoryStatus: status, client: r.Client}, nil
+}
+
+func ownerKind(ref metav1.OwnerReference, group, kind string) bool {
+	gv, err := schema.ParseGroupVersion(ref.APIVersion)
+	return err == nil && gv.Version != "" && gv.Group == group && ref.Kind == kind && ref.Name != "" && ref.UID != ""
+}
+
+func matchesInventoryRef(ref *corev1.ObjectReference, namespace string, obj ctrlclient.Object, group, kind string) bool {
+	if ref == nil || obj.GetNamespace() != namespace || obj.GetUID() == "" {
+		return false
+	}
+	gv, err := schema.ParseGroupVersion(ref.APIVersion)
+	return err == nil && gv.Version != "" && gv.Group == group && ref.Kind == kind &&
+		ref.Name == obj.GetName() && (ref.Namespace == "" || ref.Namespace == namespace) &&
+		(ref.UID == "" || ref.UID == obj.GetUID())
+}
+
+// +kubebuilder:rbac:groups=kubekey.kubesphere.io,resources=inventories;inventories/status;inventories/finalizers,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=kubekey.kubesphere.io,resources=playbooks;playbooks/status;playbooks/finalizers,verbs=get;list;watch;create;update;patch;delete
+
+func (r *InventoryReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	var result ctrl.Result
+	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		var err error
+		result, err = r.reconcileInventory(ctx, req)
+		return err
+	})
+
+	return result, err
+}
+
+func (r *InventoryReconciler) reconcileInventory(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	inv := &kkcorev1.Inventory{}
+	if err := r.reader().Get(ctx, req.NamespacedName, inv); err != nil {
+		return ctrl.Result{}, ctrlclient.IgnoreNotFound(err)
+	}
+	if source := kkcorev1.SourceOf(inv); source != "" && source != kkcorev1.SourceCapkk {
 		return ctrl.Result{}, nil
 	}
-	if source := kkcorev1.SourceOf(inventory); source != "" && source != kkcorev1.SourceCapkk {
-		klog.V(5).InfoS("inventory belongs to another driver. skip", "inventory", req.String())
-
-		return ctrl.Result{}, nil
-	}
-	clusterName := inventory.Labels[clusterv1beta1.ClusterNameLabel]
-	if clusterName == "" {
-		klog.V(5).InfoS("inventory is not belong cluster. skip", "inventory", req.String())
-
-		return ctrl.Result{}, nil
-	}
-	scope, err := newClusterScope(ctx, r.Client, reconcile.Request{NamespacedName: types.NamespacedName{
-		Namespace: req.Namespace,
-		Name:      clusterName,
-	}})
+	spec, err := capkkinfrav1beta1.GetInventoryCAPKKSpec(inv)
 	if err != nil {
 		return ctrl.Result{}, err
 	}
-	if err := scope.newPatchHelper(scope.Inventory); err != nil {
+	if migrationPending(inv) {
+		return ctrl.Result{RequeueAfter: inventoryPollInterval}, r.migrateInventory(ctx, inv)
+	}
+	scope, err := r.inventoryScope(ctx, inv)
+	if err != nil || scope == nil {
+		if err != nil && spec != nil {
+			err = errors.Join(err, r.markInventoryMove(ctx, inv, true))
+		}
 		return ctrl.Result{}, err
 	}
-	defer func() {
-		if err := scope.Patch(ctx, scope.Inventory); err != nil {
-			retErr = errors.Join(retErr, err)
-		}
-	}()
-
-	// skip if cluster is paused.
-	if scope.isPaused() {
-		klog.InfoS("cluster or kkcluster is marked as paused. Won't reconcile")
-
-		return reconcile.Result{}, nil
+	if inv.DeletionTimestamp.IsZero() && !controllerutil.ContainsFinalizer(inv, capkkinfrav1beta1.InventoryCAPKKFinalizer) {
+		controllerutil.AddFinalizer(inv, capkkinfrav1beta1.InventoryCAPKKFinalizer)
+		return ctrl.Result{}, r.Update(ctx, inv)
 	}
-
-	// Add finalizer first if not set to avoid the race condition between init and delete.
-	// Note: Finalizers in general can only be added when the deletionTimestamp is not set.
-	if scope.Inventory.DeletionTimestamp.IsZero() && !controllerutil.ContainsFinalizer(scope.Inventory, kkcorev1.InventoryCAPKKFinalizer) {
-		controllerutil.AddFinalizer(scope.Inventory, kkcorev1.InventoryCAPKKFinalizer)
-
+	if !inv.DeletionTimestamp.IsZero() && !controllerutil.ContainsFinalizer(inv, capkkinfrav1beta1.InventoryCAPKKFinalizer) {
 		return ctrl.Result{}, nil
 	}
 
-	// Handle deleted inventory
-	if !scope.Inventory.DeletionTimestamp.IsZero() {
-		return ctrl.Result{}, r.reconcileDelete(ctx, scope)
-	}
-
-	return ctrl.Result{}, r.reconcileNormal(ctx, scope)
-}
-
-func (r *InventoryReconciler) reconcileDelete(ctx context.Context, scope *clusterScope) error {
-	// waiting playbook delete
-	playbookList := &kkcorev1.PlaybookList{}
-	if err := util.GetObjectListFromOwner(ctx, r.Client, scope.Inventory, playbookList); err != nil {
-		return err
-	}
-	for _, obj := range playbookList.Items {
-		if err := r.Delete(ctx, &obj); err != nil {
-			return errors.Wrapf(err, "failed to delete playbook %q", ctrlclient.ObjectKeyFromObject(&obj))
-		}
-	}
-	// delete kkmachine for machine deployment
-	mdList := &capkkinfrav1beta1.KKMachineList{}
-	if err := r.List(ctx, mdList, ctrlclient.MatchingLabels{
-		clusterv1beta1.ClusterNameLabel: scope.Name,
-	}, ctrlclient.HasLabels{clusterv1beta1.MachineDeploymentNameLabel}); err != nil {
-		return errors.Wrapf(err, "failed to list machineDeployment with label %s=%s", clusterv1beta1.ClusterNameLabel, scope.Name)
-	}
-	for _, obj := range mdList.Items {
-		if err := r.Delete(ctx, &obj); err != nil {
-			return errors.Wrapf(err, "failed to delete machineDeployment %q", ctrlclient.ObjectKeyFromObject(&obj))
-		}
-	}
-	if len(mdList.Items) != 0 {
-		// waiting kkmachine for worker delete first
-		return nil
-	}
-	// delete kkmachine for control-plane
-	cpList := &capkkinfrav1beta1.KKMachineList{}
-	if err := r.List(ctx, cpList, ctrlclient.MatchingLabels{
-		clusterv1beta1.ClusterNameLabel: scope.Name,
-	}, ctrlclient.HasLabels{clusterv1beta1.MachineControlPlaneNameLabel}); err != nil {
-		return errors.Wrapf(err, "failed to list machineControlPlane with label %q", clusterv1beta1.ClusterNameLabel, scope.Name)
-	}
-	for _, obj := range cpList.Items {
-		if err := r.Delete(ctx, &obj); err != nil {
-			return errors.Wrapf(err, "failed to delete machineControlPlane %q", ctrlclient.ObjectKeyFromObject(&obj))
-		}
-	}
-
-	if len(playbookList.Items) == 0 && len(mdList.Items) == 0 && len(cpList.Items) == 0 {
-		// Delete finalizer.
-		controllerutil.RemoveFinalizer(scope.Inventory, kkcorev1.InventoryCAPKKFinalizer)
-	}
-
-	return nil
-}
-
-// Cluster API creates separate and independent Machine resources for ControlPlane and MachineDeployment. Specifically:
-// • Machines created by ControlPlane always have the Kubernetes control-plane role and may also have the worker role.
-// • Machines created by MachineDeployment always have the worker role but do not necessarily have the control-plane role.
-// As a result, the hosts in the control-plane group and the worker group within the inventory should be mutually exclusive.
-func (r *InventoryReconciler) reconcileNormal(ctx context.Context, scope *clusterScope) error {
-	switch scope.Inventory.Status.Phase {
-	case "", kkcorev1.InventoryPhasePending:
-		// when it's empty: inventory is first created.
-		// when it's pending: inventory's host haved changed.
-		scope.Inventory.Status.Ready = false
-		if err := r.createHostCheckPlaybook(ctx, scope); err != nil {
-			return err
-		}
-		scope.Inventory.Status.Phase = kkcorev1.InventoryPhaseRunning
-	case kkcorev1.InventoryPhaseRunning:
-		// sync inventory's status from playbook
-		if err := r.reconcileInventoryPlaybook(ctx, scope); err != nil {
-			return err
-		}
-	case kkcorev1.InventoryPhaseSucceeded:
-		// sync inventory's control_plane groups from ControlPlane
-		scope.Inventory.Status.Ready = true
-	case kkcorev1.InventoryPhaseFailed:
-		if scope.KKCluster.Spec.Tolerate {
-			scope.Inventory.Status.Ready = true
-		}
-		if scope.Inventory.Annotations[kkcorev1.HostCheckPlaybookAnnotation] == "" {
-			// change to pending
-			scope.Inventory.Status.Phase = kkcorev1.InventoryPhasePending
-		}
-	}
-
-	if scope.Inventory.Status.Ready {
-		if scope.Inventory.Spec.Groups == nil {
-			scope.Inventory.Spec.Groups = make(map[string]kkcorev1.InventoryGroup)
-		}
-		if err := r.syncInventoryControlPlaneGroups(ctx, scope); err != nil {
-			return err
-		}
-		// sync inventory's worker groups from machinedeployment
-		if err := r.syncInventoryWorkerGroups(ctx, scope); err != nil {
-			return err
-		}
-		scope.Inventory.Spec.Groups[defaultClusterGroup] = kkcorev1.InventoryGroup{
-			Groups: []string{getControlPlaneGroupName(), getWorkerGroupName()},
-		}
-	}
-
-	return nil
-}
-
-func (r *InventoryReconciler) reconcileInventoryPlaybook(ctx context.Context, scope *clusterScope) error {
-	// get playbook from inventory
-	if scope.Inventory.Annotations[kkcorev1.HostCheckPlaybookAnnotation] == "" {
-		// cannot find playbook. should create it
-		return r.createHostCheckPlaybook(ctx, scope)
-	}
-	playbook := &kkcorev1.Playbook{}
-	if err := r.Get(ctx, ctrlclient.ObjectKey{Name: scope.Inventory.Annotations[kkcorev1.HostCheckPlaybookAnnotation], Namespace: scope.Namespace}, playbook); err != nil {
-		if !apierrors.IsNotFound(err) {
-			return errors.Wrapf(err, "failed to get playbook with inventory %q annotation %q", ctrlclient.ObjectKeyFromObject(scope.Inventory), kkcorev1.HostCheckPlaybookAnnotation)
-		}
-
-		return r.createHostCheckPlaybook(ctx, scope)
-	}
-	switch playbook.Status.Phase {
-	case kkcorev1.PlaybookPhaseSucceeded:
-		scope.Inventory.Status.Phase = kkcorev1.InventoryPhaseSucceeded
-	case kkcorev1.PlaybookPhaseFailed:
-		scope.Inventory.Status.Phase = kkcorev1.InventoryPhaseFailed
-	}
-
-	return nil
-}
-
-// createHostCheckPlaybook if inventory hosts is reachable.
-func (r *InventoryReconciler) createHostCheckPlaybook(ctx context.Context, scope *clusterScope) error {
-	if ok, _ := scope.ifPlaybookCompleted(ctx, scope.Inventory); !ok {
-		return nil
-	}
-	// todo when install offline. should mount workdir to playbook.
-	volumes, volumeMounts := scope.getVolumeMounts(ctx)
-	playbook := &kkcorev1.Playbook{
-		ObjectMeta: metav1.ObjectMeta{
-			GenerateName: scope.Inventory.Name + "-",
-			Namespace:    scope.Namespace,
-			Labels: map[string]string{
-				clusterv1beta1.ClusterNameLabel: scope.Name,
-			},
-			Annotations: map[string]string{
-				kkcorev1.SourceAnnotation: kkcorev1.SourceCapkk,
-			},
-		},
-		Spec: kkcorev1.PlaybookSpec{
-			Project: kkcorev1.PlaybookProject{
-				Addr: _const.CAPKKProjectdir,
-			},
-			Playbook:     _const.CAPKKPlaybookHostCheck,
-			InventoryRef: util.ObjectRef(r.Client, scope.Inventory),
-			Config: kkcorev1.Config{
-				Spec: runtime.RawExtension{
-					Raw: fmt.Appendf(nil, `{"workdir":"%s","check_group":"%s"}`, _const.CAPKKWorkdir, scope.KKCluster.Spec.HostCheckGroup),
-				},
-			},
-			VolumeMounts: volumeMounts,
-			Volumes:      volumes,
-		},
-	}
-	if err := ctrl.SetControllerReference(scope.Inventory, playbook, r.Scheme()); err != nil {
-		return errors.Wrapf(err, "failed to set ownerReference of inventory %q to playbook", ctrlclient.ObjectKeyFromObject(scope.Inventory))
-	}
-	if err := r.Create(ctx, playbook); err != nil {
-		return errors.Wrapf(err, "failed to create playbook use inventory %q", ctrlclient.ObjectKeyFromObject(scope.Inventory))
-	}
-
-	if scope.Inventory.Annotations == nil {
-		scope.Inventory.Annotations = make(map[string]string)
-	}
-	scope.Inventory.Annotations[kkcorev1.HostCheckPlaybookAnnotation] = playbook.Name
-
-	return nil
-}
-
-// syncInventoryControlPlaneGroups syncs the control plane group in the inventory based on the ControlPlane.
-func (r *InventoryReconciler) syncInventoryControlPlaneGroups(ctx context.Context, scope *clusterScope) error {
-	groupNum, _, err := unstructured.NestedInt64(scope.ControlPlane.Object, "spec", "replicas")
+	before := inv.DeepCopy()
+	machines, err := r.listInventoryMachines(ctx, scope)
 	if err != nil {
-		return errors.Wrapf(err, "failed to get replicas from controlPlane %q in cluster %q", ctrlclient.ObjectKeyFromObject(scope.ControlPlane), scope.String())
+		return ctrl.Result{}, err
 	}
-	// Ensure the control plane group's replica count is singular. because etcd is deploy in controlPlane.
-	// todo: now we only support internal etcd groups.
-	if groupNum%2 != 1 {
-		return errors.Errorf("controlPlane %q replicas must be singular in cluster %q", ctrlclient.ObjectKeyFromObject(scope.ControlPlane), scope.String())
+	rejectStaleMigrationClaims(scope, &machines)
+	playbooks, err := r.listHostCheckPlaybooks(ctx, inv)
+	if err != nil {
+		return ctrl.Result{}, err
 	}
-
-	// get machineList from controlPlane
-	machineList := &clusterv1beta1.MachineList{}
-	if err := util.GetObjectListFromOwner(ctx, r.Client, scope.ControlPlane, machineList); err != nil {
-		return err
+	hosts, err := r.inventoryHostChecks(ctx, scope)
+	if err != nil {
+		return ctrl.Result{}, err
 	}
-	if len(machineList.Items) != int(groupNum) {
-		klog.V(2).Info("waiting machine synced")
-		return nil
-	}
-	// get exist controlPlane hosts form kkmachine
-	existControlPlaneHosts := make([]string, 0)
-	kkmachineList := &capkkinfrav1beta1.KKMachineList{}
-	if err := r.List(ctx, kkmachineList, ctrlclient.MatchingLabels{
-		clusterv1beta1.MachineControlPlaneNameLabel: scope.ControlPlane.GetName(),
-	}); err != nil {
-		return errors.Wrapf(err, "failed to get kkMachineList with label %s=%s", clusterv1beta1.MachineControlPlaneNameLabel, scope.ControlPlane.GetName())
-	}
-	for _, kkmachine := range kkmachineList.Items {
-		if kkmachine.Spec.ProviderID != nil {
-			existControlPlaneHosts = append(existControlPlaneHosts, _const.ProviderID2Host(scope.Name, kkmachine.Spec.ProviderID))
+	paused := scope.isPaused()
+	retiring := !inv.DeletionTimestamp.IsZero() || !scope.Cluster.DeletionTimestamp.IsZero() ||
+		!scope.KKCluster.DeletionTimestamp.IsZero()
+	var legacy []LegacyBindingClaim
+	waiting := false
+	if !paused {
+		if scope.inventorySpec == nil {
+			scope.inventorySpec = &capkkinfrav1beta1.InventoryCAPKKSpec{ClusterUID: scope.Cluster.UID}
 		}
-	}
-	if len(existControlPlaneHosts) > len(machineList.Items) {
-		klog.V(2).Info("waiting kkmachine synced")
-
-		return nil
-	}
-	group := scope.Inventory.Spec.Groups[getControlPlaneGroupName()]
-	group.Hosts = existControlPlaneHosts
-	scope.Inventory.Spec.Groups[getControlPlaneGroupName()] = group
-	// sync inventory's control_plane group.
-
-	return r.setProviderID(ctx, scope.Name, kkmachineList,
-		RandomSelector(ctx, getControlPlaneGroupName(), len(machineList.Items)-len(existControlPlaneHosts), scope.Inventory))
-}
-
-// syncInventoryWorkerGroups sync inventory's worker groups from machinedeployment.
-func (r *InventoryReconciler) syncInventoryWorkerGroups(ctx context.Context, scope *clusterScope) error {
-	groupNum := ptr.Deref(scope.MachineDeployment.Spec.Replicas, 0)
-	// get machineList from machinedeployment
-	machineList := &clusterv1beta1.MachineList{}
-	if err := r.List(ctx, machineList, ctrlclient.MatchingLabels{
-		clusterv1beta1.MachineDeploymentNameLabel: scope.MachineDeployment.Name,
-	}); err != nil {
-		return errors.Wrapf(err, "failed to get machineList with label %s=%s", clusterv1beta1.MachineDeploymentNameLabel, scope.MachineDeployment.Name)
-	}
-	if len(machineList.Items) != int(groupNum) {
-		klog.Info("waiting machine synced.")
-		return nil
-	}
-	// get exist worker hosts form kkmachine
-	existWorkerHosts := make([]string, 0)
-	kkmachineList := &capkkinfrav1beta1.KKMachineList{}
-	if err := r.List(ctx, kkmachineList, ctrlclient.MatchingLabels{
-		clusterv1beta1.MachineDeploymentNameLabel: scope.MachineDeployment.Name,
-	}); err != nil {
-		return errors.Wrapf(err, "failed to get kkmachineList with label %s=%s", clusterv1beta1.MachineDeploymentNameLabel, scope.MachineDeployment.Name)
-	}
-	for _, kkmachine := range kkmachineList.Items {
-		if kkmachine.Spec.ProviderID != nil {
-			existWorkerHosts = append(existWorkerHosts, _const.ProviderID2Host(scope.Name, kkmachine.Spec.ProviderID))
+		if scope.inventorySpec.Bindings == nil {
+			scope.inventorySpec.Bindings = make(map[string]capkkinfrav1beta1.InventoryHostBinding)
 		}
-	}
-	if len(existWorkerHosts) > len(machineList.Items) {
-		klog.Info("waiting kkmachine synced.")
-		return nil
-	}
-
-	group := scope.Inventory.Spec.Groups[getWorkerGroupName()]
-	group.Hosts = existWorkerHosts
-	scope.Inventory.Spec.Groups[getWorkerGroupName()] = group
-
-	return r.setProviderID(ctx, scope.Name, kkmachineList,
-		RandomSelector(ctx, getWorkerGroupName(), len(machineList.Items)-len(existWorkerHosts), scope.Inventory))
-}
-
-// setProviderID set providerID to kkmachine from inventory.groups[groupName].
-// if machine already has providerID, skip.
-func (r *InventoryReconciler) setProviderID(ctx context.Context, clusterName string, kkmachineList *capkkinfrav1beta1.KKMachineList, availableHosts []string) error {
-	// kkmachine belong to different inventory's group
-	for _, host := range availableHosts {
-		for _, kkmachine := range kkmachineList.Items {
-			if kkmachine.Spec.ProviderID != nil {
-				continue
+		legacy = backfillBindings(scope, machines, hosts, true)
+		markHostConflicts(scope, hosts)
+		waiting = r.observeInventoryBindings(ctx, scope, machines, hosts, !retiring)
+	} else if !retiring && scope.inventorySpec != nil {
+		for name, b := range scope.inventorySpec.Bindings {
+			if h := hosts[name]; h != nil && b.State == capkkinfrav1beta1.InventoryHostBindingReclaiming {
+				h.recheck = true
 			}
-			kkmachine.Spec.ProviderID = _const.Host2ProviderID(clusterName, host)
-			if err := r.Update(ctx, &kkmachine); err != nil {
-				return errors.Wrapf(err, "failed to set provider to kkmachine %q", ctrlclient.ObjectKeyFromObject(&kkmachine))
+		}
+	}
+	checks, pending, err := r.reconcileHostChecks(ctx, scope, hosts, playbooks, paused || retiring)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	waiting = waiting || pending || machines.unverified
+	if !paused {
+		if !inv.DeletionTimestamp.IsZero() {
+			waiting, err = r.reconcileDelete(ctx, scope, machines, playbooks)
+			if err != nil {
+				return ctrl.Result{}, err
+			}
+		} else if !retiring {
+			for name, h := range hosts {
+				if h.passedRecheck {
+					delete(scope.inventorySpec.Bindings, name)
+				}
+			}
+			r.allocateInventoryHosts(scope, machines, hosts, legacy)
+		}
+		syncInventoryGroups(inv, scope.inventorySpec, hosts)
+		if len(scope.inventorySpec.Bindings) == 0 {
+			scope.inventorySpec.Bindings = nil
+		}
+	}
+	writeStatus := controllerutil.ContainsFinalizer(inv, capkkinfrav1beta1.InventoryCAPKKFinalizer)
+	if err := capkkinfrav1beta1.SetInventoryCAPKKSpec(inv, scope.inventorySpec); err != nil {
+		return ctrl.Result{}, err
+	}
+	if writeStatus {
+		scope.inventoryStatus.ObservedGeneration = inv.Generation
+		if len(scope.inventoryStatus.Hosts) == 0 {
+			scope.inventoryStatus.Hosts = nil
+		}
+		if err := capkkinfrav1beta1.SetInventoryCAPKKStatus(inv, scope.inventoryStatus); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
+	if !reflect.DeepEqual(before.Spec, inv.Spec) || !reflect.DeepEqual(before.Finalizers, inv.Finalizers) || !reflect.DeepEqual(before.Annotations, inv.Annotations) {
+		setMoveBlock(inv, len(checks) != 0 || pending || len(inventoryMoveBlockers(inv, playbooks)) != 0)
+		current, err := r.inventoryScope(ctx, inv)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+		if current == nil || current.isPaused() != paused ||
+			current.Cluster.DeletionTimestamp.IsZero() != scope.Cluster.DeletionTimestamp.IsZero() ||
+			current.KKCluster.DeletionTimestamp.IsZero() != scope.KKCluster.DeletionTimestamp.IsZero() {
+			return ctrl.Result{RequeueAfter: inventoryPollInterval}, nil
+		}
+		valid, err := r.verifyInventoryClaims(ctx, current, before)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+		if !valid {
+			return ctrl.Result{RequeueAfter: inventoryPollInterval}, nil
+		}
+		status := inv.Status
+		// Update keeps the resourceVersion of the read that selected the hosts.
+		// RetryOnConflict rebuilds the entire plan from a fresh read.
+		if err := r.Update(ctx, inv); err != nil {
+			return ctrl.Result{}, err
+		}
+		inv.Status = status
+	}
+	if writeStatus {
+		if !reflect.DeepEqual(before.Status, inv.Status) {
+			if err := r.Status().Update(ctx, inv); err != nil {
+				return ctrl.Result{}, err
 			}
 		}
 	}
 
-	return nil
+	// Persist the guard before creating a host-check Playbook.
+	if writeStatus {
+		if err := r.markInventoryMove(ctx, inv, len(checks) != 0 || pending || len(inventoryMoveBlockers(inv, playbooks)) != 0); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
+	for _, check := range checks {
+		if err := r.dispatchHostCheck(ctx, scope, check); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
+	if writeStatus && (waiting || paused || retiring) {
+		return ctrl.Result{RequeueAfter: inventoryPollInterval}, nil
+	}
+
+	return ctrl.Result{}, nil
+}
+
+func (r *InventoryReconciler) listHostCheckPlaybooks(ctx context.Context, inv *kkcorev1.Inventory) ([]kkcorev1.Playbook, error) {
+	list := &kkcorev1.PlaybookList{}
+	if err := r.reader().List(ctx, list, ctrlclient.InNamespace(inv.Namespace)); err != nil {
+		return nil, errors.Wrap(err, "list Inventory Playbooks")
+	}
+	var owned []kkcorev1.Playbook
+	for _, pb := range list.Items {
+		if ownerref.HasControllerOwner(&pb, inv) && pb.Spec.Playbook == _const.CAPKKPlaybookHostCheck &&
+			(kkcorev1.SourceOf(&pb) == kkcorev1.SourceCapkk ||
+				kkcorev1.SourceOf(&pb) == "" && pb.Spec.Project.Addr == _const.CAPKKProjectdir) {
+			owned = append(owned, pb)
+		}
+	}
+
+	return owned, nil
+}
+
+func (r *InventoryReconciler) deleteOwnedObject(ctx context.Context, owner, obj ctrlclient.Object) error {
+	if !ownerref.HasControllerOwner(obj, owner) || obj.GetUID() == "" {
+		return errors.Errorf("cannot delete %s without verification of its owner and UID", ctrlclient.ObjectKeyFromObject(obj))
+	}
+	uid, version := obj.GetUID(), obj.GetResourceVersion()
+	err := r.Delete(ctx, obj, ctrlclient.Preconditions{UID: &uid, ResourceVersion: &version})
+
+	return ctrlclient.IgnoreNotFound(err)
+}
+
+func getInventoryObject(ctx context.Context, reader ctrlclient.Reader, key ctrlclient.ObjectKey, obj ctrlclient.Object) (bool, error) {
+	err := reader.Get(ctx, key, obj)
+	if apierrors.IsNotFound(err) {
+		return false, nil
+	}
+
+	return err == nil, err
 }

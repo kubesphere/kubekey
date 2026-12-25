@@ -1,0 +1,25 @@
+---
+- name: Network | Flush global iptables and IPVS rules
+  ignore_errors: true
+  command: |
+    iptables -F
+    iptables -X
+    iptables -F -t nat
+    iptables -X -t nat
+    ipvsadm -C
+
+- include_tasks: network_interfaces.yaml
+  ignore_errors: true
+
+- include_tasks: network_managed.yaml
+
+- name: Network | Restart container runtime to rebuild iptables rules
+  ignore_errors: true
+  when: or (.delete.cri | not) (.groups.image_registry | default list | has .inventory_hostname)
+  command: |
+    {{- if .cri.container_manager | eq "docker" }}
+    systemctl restart containerd
+    systemctl restart docker
+    {{- else if .cri.container_manager | eq "containerd" }}
+    systemctl restart containerd
+    {{- end }}

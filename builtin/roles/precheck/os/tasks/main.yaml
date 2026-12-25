@@ -1,0 +1,179 @@
+---
+- name: OS | Assert valid system hostname format
+  block:
+    - name: OS | Validate inventory hostname is RFC-compliant
+      when: .native.set_hostname
+      assert:
+        that: .inventory_hostname | regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$"
+        fail_msg: >-
+          The hostname "{{ .inventory_hostname }}" is invalid. Hostnames must use only lowercase alphanumeric characters, '.', or '-', and must start and end with an alphanumeric character.
+    - name: OS | Validate current host system hostname is RFC-compliant
+      when: .native.set_hostname | not
+      assert:
+        that: .hostname | regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$"
+        fail_msg: >-
+          The hostname "{{ .hostname }}" is invalid. Hostnames must use only lowercase alphanumeric characters, '.', or '-', and must start and end with an alphanumeric character.
+
+- name: OS | Fail if operating system is not supported
+  assert:
+    that: or (.cluster_require.allow_unsupported_distribution_setup) (.cluster_require.supported_os_distributions | has .os.release.ID)
+    fail_msg: >-
+      The operating system "{{ .os.release.ID }}" is not recognized or supported.
+
+- name: OS | Fail if architecture is not supported
+  assert:
+    that: .cluster_require.supported_architectures | has .os.architecture
+    fail_msg: >-
+      The system architecture "{{ .os.architecture }}" is not supported.
+
+- name: OS | Fail if master node memory is insufficient
+  assert:
+    that: .process.memInfo.MemTotal | trimSuffix " kB" | atoi | le .cluster_require.minimal_master_memory_mb
+  when: or (.capkk_control_plane | default false) (.groups.kube_control_plane | default list | has .inventory_hostname)
+
+- name: OS | Fail if worker node memory is insufficient
+  assert:
+    that: .process.memInfo.MemTotal | trimSuffix " kB" | atoi | le .cluster_require.minimal_node_memory_mb
+  when:
+    - or (and (.capkk_node_bootstrap | default false) (not .capkk_control_plane)) (.groups.kube_worker | default list | has .inventory_hostname)
+
+- name: OS | Fail if kernel version is too old
+  assert:
+    that: .os.kernel_version | splitList "-" | first | semverCompare (printf ">=%s" .cluster_require.min_kernel_version)
+    fail_msg: >-
+      The kernel version "{{ .os.kernel_version }}" is too old. Minimum required version: {{ .cluster_require.min_kernel_version }}.
+
+# Kubernetes v1.35 removed cgroup v1 support (KEP-5573). On nodes running the
+# legacy cgroup v1 hierarchy the kubelet refuses to start, so fail the precheck
+# early instead of leaving the cluster with a broken node.
+- name: OS | Fail if cgroup v2 is unavailable for Kubernetes v1.35 or later
+  when:
+    - or (.capkk_node_bootstrap | default false) (.groups.k8s_cluster | default list | has .inventory_hostname)
+    - .kubernetes.kube_version | semverCompare ">=1.35.0"
+  block:
+    - name: OS | Detect the active cgroup hierarchy
+      command: stat -fc %T /sys/fs/cgroup
+      register: cgroup_hierarchy_type
+
+    - name: OS | Assert cgroup v2 is enabled
+      assert:
+        that: .cgroup_hierarchy_type.stdout | trim | eq "cgroup2fs"
+        fail_msg: >-
+          Kubernetes {{ .kubernetes.kube_version }} requires cgroup v2, but this node reports
+          "{{ .cgroup_hierarchy_type.stdout | trim }}" for /sys/fs/cgroup, which is the legacy
+          cgroup v1 hierarchy. Kubernetes v1.35 removed cgroup v1 support, so the kubelet will
+          fail to start. Migrate the node to a distribution with the cgroup v2 unified hierarchy
+          enabled before installing or upgrading to Kubernetes v1.35 or later.
+
+# From v3.31 onwards the amd64 Calico binaries are built for the x86-64-v2
+# microarchitecture level (GOAMD64=v2). On a CPU below that level they abort before
+# running any Calico code, printing either "This program can only be run on AMD64
+# processors with v2 microarchitecture support" (Go runtime check) or "Fatal glibc
+# error: CPU does not support x86-64-v2" (glibc). calico-node stays in Init:Error and
+# no pod ever gets a network, while the rest of the control plane looks healthy.
+# See projectcalico/calico#11352.
+# x86-64-v2 requires CMPXCHG16B (cx16), LAHF/SAHF (lahf_lm), POPCNT (popcnt), SSE3
+# (pni on Linux), SSSE3 (ssse3), SSE4.1 (sse4_1) and SSE4.2 (sse4_2).
+- name: OS | Fail if Calico needs x86-64-v2 but this CPU does not provide it
+  when:
+    - or (.capkk_node_bootstrap | default false) (.groups.k8s_cluster | default list | has .inventory_hostname)
+    - .cni.type | default "" | eq "calico"
+    - or (.os.architecture | default "" | eq "amd64") (.os.architecture | default "" | eq "x86_64")
+    - .cni.calico_version | default "" | empty | not
+    - .cni.calico_version | semverCompare (printf ">=%s" .cluster_require.calico_min_x86_64_v2_version)
+  block:
+    - name: OS | Read the CPU feature flags of this node
+      ignore_errors: true
+      command: grep -m1 "^flags" /proc/cpuinfo || true
+      register: cpu_flags
+
+    # Without the feature flags the level cannot be determined; skip rather than guess.
+    - name: OS | Assert the CPU supports the x86-64-v2 microarchitecture level
+      when: .cpu_flags.stdout | default "" | empty | not
+      assert:
+        that: >-
+          and
+          (.cpu_flags.stdout | splitList " " | has "cx16")
+          (.cpu_flags.stdout | splitList " " | has "lahf_lm")
+          (.cpu_flags.stdout | splitList " " | has "popcnt")
+          (or (.cpu_flags.stdout | splitList " " | has "pni") (.cpu_flags.stdout | splitList " " | has "sse3"))
+          (.cpu_flags.stdout | splitList " " | has "ssse3")
+          (.cpu_flags.stdout | splitList " " | has "sse4_1")
+          (.cpu_flags.stdout | splitList " " | has "sse4_2")
+        fail_msg: >-
+          Calico {{ .cni.calico_version }} ships amd64 binaries built for the x86-64-v2
+          microarchitecture level, but the CPU on this node does not provide that level
+          (reported architecture "{{ .os.architecture }}"). The Calico binaries abort at
+          startup with "This program can only be run on AMD64 processors with v2
+          microarchitecture support" or "Fatal glibc error: CPU does not support x86-64-v2",
+          calico-node never becomes ready and no pod gets a network. On virtual machines this
+          is usually the hypervisor CPU model: libvirt and KVM default to "qemu64", which is
+          x86-64-v1 only, so set the guest CPU model to host-model or host-passthrough and
+          reboot the node. On bare metal, or when the CPU model cannot be changed, install a
+          Calico version older than {{ .cluster_require.calico_min_x86_64_v2_version }}.
+
+# native.sysctl / native.sysctl_ipv4 / native.sysctl_ipv6 are rendered into
+# /etc/sysctl.d/zz-kubekey.conf as "key = value" lines. A key with whitespace or a
+# value with a newline or a comment character would corrupt the file, so reject it
+# here, on every node, instead of at "sysctl -p" during node initialization.
+- name: OS | Fail if the configured sysctl parameters are invalid
+  assert:
+    that: |-
+      {{- $ok := true -}}
+      {{- range $k, $v := .native.sysctl | default dict -}}
+      {{- if not (regexMatch "^[A-Za-z0-9_./-]+$" $k) -}}{{- $ok = false -}}{{- end -}}
+      {{- if not (regexMatch "^[A-Za-z0-9_.,:/+ -]*$" (toString $v)) -}}{{- $ok = false -}}{{- end -}}
+      {{- end -}}
+      {{- range $k, $v := .native.sysctl_ipv4 | default dict -}}
+      {{- if not (regexMatch "^[A-Za-z0-9_./-]+$" $k) -}}{{- $ok = false -}}{{- end -}}
+      {{- if not (regexMatch "^[A-Za-z0-9_.,:/+ -]*$" (toString $v)) -}}{{- $ok = false -}}{{- end -}}
+      {{- end -}}
+      {{- range $k, $v := .native.sysctl_ipv6 | default dict -}}
+      {{- if not (regexMatch "^[A-Za-z0-9_./-]+$" $k) -}}{{- $ok = false -}}{{- end -}}
+      {{- if not (regexMatch "^[A-Za-z0-9_.,:/+ -]*$" (toString $v)) -}}{{- $ok = false -}}{{- end -}}
+      {{- end -}}
+      {{ $ok }}
+    fail_msg: >-
+      "native.sysctl", "native.sysctl_ipv4" and "native.sysctl_ipv6" must use sysctl key names
+      (letters, digits, '_', '.', '/', '-') and a single-line value without quotes or other
+      shell-special characters. Every entry is written to /etc/sysctl.d/zz-kubekey.conf as
+      "key = value". Keys listed in cluster_require.required_sysctl are managed by KubeKey
+      and are discarded.
+
+- name: OS | Fail if required Kubernetes sysctl parameters are overridden
+  assert:
+    that: |-
+      {{- $ok := true -}}
+      {{- $required := dict -}}
+      {{- range $k := .cluster_require.required_sysctl.keys | default list -}}
+      {{- $_ := set $required $k true -}}
+      {{- end -}}
+      {{- range $section := list "sysctl" "sysctl_ipv4" "sysctl_ipv6" -}}
+      {{- range $k, $v := index $.native $section | default dict -}}
+      {{- if hasKey $required $k -}}{{- $ok = false -}}{{- end -}}
+      {{- end -}}
+      {{- end -}}
+      {{ $ok }}
+    fail_msg: >-
+      Kernel parameters required by Kubernetes (cluster_require.required_sysctl) cannot be
+      overridden or removed through "native.sysctl", "native.sysctl_ipv4" or
+      "native.sysctl_ipv6". KubeKey always writes them to /etc/sysctl.d/zz-kubekey.conf.
+
+# native.limits entries are written verbatim to /etc/security/limits.d/99-kube.conf
+# as "<user> <type> <item> <value>" lines. PAM ignores a malformed line and the
+# login session silently keeps the previous limit, so validate the keys and
+# values here instead.
+- name: OS | Fail if the configured ulimit values are invalid
+  assert:
+    that: |-
+      {{- $ok := true -}}
+      {{- range $k, $v := .native.limits | default dict -}}
+      {{- if not (regexMatch "^(soft|hard) [a-z]+$" $k) -}}{{- $ok = false -}}{{- end -}}
+      {{- if not (regexMatch "^(unlimited|infinity|[1-9][0-9]*)$" (toString $v)) -}}{{- $ok = false -}}{{- end -}}
+      {{- end -}}
+      {{ $ok }}
+    fail_msg: >-
+      Every "native.limits" key must be a "<type> <item>" pair with type "soft" or "hard"
+      and a lowercase item name (e.g. "soft nofile", "hard nproc"), and every value must be
+      "unlimited", "infinity" or a positive integer. Each entry fills both the "*" and the
+      "root" lines of /etc/security/limits.d/99-kube.conf.

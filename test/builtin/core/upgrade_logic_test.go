@@ -18,9 +18,9 @@ limitations under the License.
 */
 
 // Package core_test holds L2 logic tests that validate the `when:` expressions
-// copied from the builtin roles/playbooks (under builtin/core/roles and
-// builtin/core/playbooks) using kk's own template engine. These are intentionally
-// kept OUT of builtin/core so the embedded-source package only carries L1 unit
+// copied from the builtin roles/playbooks (under builtin/roles and
+// builtin/playbooks/core) using kk's own template engine. These are intentionally
+// kept OUT of builtin so the embedded-source package only carries L1 unit
 // tests (e.g. upgrade_path_test.go) next to their source files.
 package core_test
 

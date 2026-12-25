@@ -20,15 +20,11 @@ limitations under the License.
 package builtin
 
 import (
-	"bytes"
-	"fmt"
-	"text/template"
-
 	"github.com/cockroachdb/errors"
 	kkcorev1 "github.com/kubesphere/kubekey/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/yaml"
 
-	"github.com/kubesphere/kubekey/v4/builtin/core"
+	"github.com/kubesphere/kubekey/v4/builtin"
 	"github.com/kubesphere/kubekey/v4/cmd/kk/app/options"
 )
 
@@ -43,7 +39,7 @@ const (
 )
 
 var getInventory options.InventoryFunc = func() (*kkcorev1.Inventory, error) {
-	data, err := core.Defaults.ReadFile("defaults/inventory/localhost.yaml")
+	data, err := builtin.Defaults.ReadFile("defaults/inventory/localhost.yaml")
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to get local inventory. Please set it by \"--inventory\"")
 	}
@@ -53,18 +49,9 @@ var getInventory options.InventoryFunc = func() (*kkcorev1.Inventory, error) {
 }
 
 func getInventoryData() ([]byte, error) {
-	return core.Defaults.ReadFile("defaults/inventory/localhost.yaml")
+	return builtin.Defaults.ReadFile("defaults/inventory/localhost.yaml")
 }
 
 func getConfig(kubeVersion string) ([]byte, error) {
-	t, err := template.ParseFS(core.Defaults, fmt.Sprintf("defaults/config/%s.yaml", kubeVersion[:5]))
-	if err != nil {
-		return nil, errors.Wrapf(err, "failed to get local configFile template for kube_version: %q. Please set it by \"--config\"", kubeVersion)
-	}
-	data := bytes.NewBuffer(nil)
-	if err := t.Execute(data, map[string]any{"kubernetes": map[string]any{"kube_version": kubeVersion}}); err != nil {
-		return nil, errors.Wrapf(err, "failed to parse local configFile template for kube_version: %q. Please set it by \"--config\"", kubeVersion)
-	}
-
-	return data.Bytes(), nil
+	return builtin.RenderDefaultConfig(kubeVersion)
 }

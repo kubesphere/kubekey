@@ -1,0 +1,28 @@
+---
+- name: Cilium | Ensure the cilium Helm chart archive is available
+  copy:
+    src: >-
+      {{ .binary_dir }}/cni/cilium/cilium-{{ .cni.cilium_version }}.tgz
+    dest: >-
+      {{ .component_staging_dir | default "/etc/kubernetes/cni" }}/cilium-{{ .cni.cilium_version }}.tgz
+
+- name: Cilium | Create the cilium Helm custom values file
+  when: .cni.cilium.values | empty | not
+  copy:
+    content: |
+      {{ .cni.cilium.values }}
+    dest: >-
+      {{ .component_staging_dir | default "/etc/kubernetes/cni" }}/cilium-custom-values.yaml
+
+- name: Cilium | Generate default values file for Cilium
+  template:
+    src: values.yaml
+    dest: >-
+      {{ .component_staging_dir | default "/etc/kubernetes/cni" }}/cilium-default-values.yaml
+
+# See: https://docs.cilium.io/en/stable/installation/k8s-install-helm/
+- name: Cilium | Deploy cilium with Helm
+  command: |
+    set -e
+    staging_dir='{{ .component_staging_dir | default "/etc/kubernetes/cni" | replace "'" "'\"'\"'" }}'
+    helm{{- with .component_kubeconfig }} --kubeconfig '{{ . | replace "'" "'\"'\"'" }}'{{ end }} upgrade --install --reuse-values --namespace kube-system cilium "$staging_dir"/cilium-{{ .cni.cilium_version }}.tgz -f "$staging_dir"/cilium-default-values.yaml {{ if .cni.cilium.values | empty | not }}-f "$staging_dir"/cilium-custom-values.yaml{{ end }}

@@ -17,59 +17,74 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// Package capkk_test. CAPKK's offline repository task must generate a timestamp
-// without whitespace and quote every backup path that embeds the timestamp;
-// otherwise the shell splits the path into multiple mv arguments.
+// Package capkk_test. The shared offline repository task assembled into CAPKK
+// must generate a timestamp without whitespace and quote every backup path that
+// embeds the timestamp; otherwise the shell splits the path into multiple mv
+// arguments.
 package capkk_test
 
 import (
-	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gopkg.in/yaml.v3"
 
 	"github.com/kubesphere/kubekey/v4/pkg/converter/tmpl"
 )
 
-const capkkRepositoryTasksFile = "../../../builtin/capkk/roles/init/init-os/tasks/init_repository.yaml"
-
 func TestCAPKKRepositoryBackupPaths(t *testing.T) {
-	tasks := loadCAPKKRepositoryTasks(t, capkkRepositoryTasksFile)
-	renderedVars := map[string]any{"tmp_dir": "/var/lib/kubekey"}
+	dir := assembleCAPKKProject(t)
+	tasks := loadCAPKKTasks(t, filepath.Join(dir, "roles/native/repository/tasks/install_package.yaml"))
+	renderedVars := map[string]any{
+		"tmp_dir":            "/var/lib/kubekey",
+		"inventory_hostname": "node1",
+		"native": map[string]any{
+			"node_only": true,
+			"packages": map[string]any{
+				"debs": []any{"socat"},
+				"rpms": []any{"socat"},
+			},
+		},
+		"kubernetes": map[string]any{
+			"kube_proxy": map[string]any{
+				"mode": "iptables",
+			},
+		},
+		"groups": map[string]any{},
+	}
 
 	testcases := []struct {
 		name   string
+		date   string
 		quoted []string
 	}{
 		{
-			name: "Init debian repository",
+			name: "Repository | Initialize Debian-based repository and install required system packages",
+			date: `now=$(date +"%Y%m%d%H%M%S")`,
 			quoted: []string{
 				`"/etc/apt/sources.list.kubekey-$now.bak"`,
 				`"/etc/apt/sources.list.d.kubekey-$now.bak"`,
 			},
 		},
 		{
-			name: "Init rhel repository",
+			name: "Repository | Initialize RHEL-based repository and install required system packages",
+			date: `BACKUP_FILE="/etc/yum.repos.d.kubekey.bak-$(date +%Y%m%d%H%M%S)"`,
 			quoted: []string{
-				`"/etc/yum.repos.d.kubekey-$now.bak"`,
+				`"$BACKUP_FILE"`,
 			},
 		},
 	}
 
 	for _, tc := range testcases {
 		t.Run(tc.name, func(t *testing.T) {
-			task := findCAPKKNestedTask(t, tasks, tc.name)
-			require.NotNil(t, task, "task %q not found", tc.name)
-			command, ok := task["command"].(string)
-			require.True(t, ok, "task %q has no command", tc.name)
+			command := taskCommand(t, tasks, tc.name)
 
 			rendered, err := tmpl.Parse(renderedVars, command)
 			require.NoError(t, err, "render %s", tc.name)
 			renderedCommand := string(rendered)
 
-			assert.Contains(t, renderedCommand, "now=$(date +%Y%m%d%H%M%S)")
+			assert.Contains(t, renderedCommand, tc.date)
 			assert.NotContains(t, renderedCommand, "%Y-%m-%d %H:%M:%S")
 			for _, path := range tc.quoted {
 				assert.Contains(t, renderedCommand, path)
@@ -78,43 +93,4 @@ func TestCAPKKRepositoryBackupPaths(t *testing.T) {
 				"every backup path must be quoted so $now cannot split into extra mv arguments")
 		})
 	}
-}
-
-func findCAPKKNestedTask(t *testing.T, tasks []map[string]any, name string) map[string]any {
-	t.Helper()
-
-	for _, task := range tasks {
-		if task["name"] == name {
-			return task
-		}
-		blocks, ok := task["block"].([]any)
-		if !ok {
-			continue
-		}
-		children := make([]map[string]any, 0, len(blocks))
-		for _, block := range blocks {
-			child, ok := block.(map[string]any)
-			if !ok {
-				continue
-			}
-			children = append(children, child)
-		}
-		if found := findCAPKKNestedTask(t, children, name); found != nil {
-			return found
-		}
-	}
-
-	return nil
-}
-
-func loadCAPKKRepositoryTasks(t *testing.T, path string) []map[string]any {
-	t.Helper()
-
-	raw, err := os.ReadFile(path)
-	require.NoError(t, err, "read %s", path)
-
-	var tasks []map[string]any
-	require.NoError(t, yaml.Unmarshal(raw, &tasks), "unmarshal %s", path)
-
-	return tasks
 }

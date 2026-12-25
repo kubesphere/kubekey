@@ -39,11 +39,6 @@ import (
 	"github.com/kubesphere/kubekey/v4/pkg/variable"
 )
 
-const (
-	defaultSSHPort = 22
-	defaultSSHUser = "root"
-)
-
 var _ Connector = &sshConnector{}
 var _ GatherFacts = &sshConnector{}
 
@@ -57,14 +52,14 @@ func newSSHConnector(workdir, host string, hostVars map[string]any) *sshConnecto
 	// get port in connector variable. if empty, set default port: 22.
 	portParam, err := variable.IntVar(nil, hostVars, _const.VariableConnector, _const.VariableConnectorPort)
 	if err != nil {
-		klog.V(4).InfoS("connector port is empty, using default", "port", defaultSSHPort)
-		portParam = ptr.To(defaultSSHPort)
+		klog.V(4).InfoS("connector port is empty, using default", "port", _const.DefaultSSHPort)
+		portParam = ptr.To(_const.DefaultSSHPort)
 	}
 	// get user in connector variable. if empty, set default user: root.
 	userParam, err := variable.StringVar(nil, hostVars, _const.VariableConnector, _const.VariableConnectorUser)
 	if err != nil {
-		klog.V(4).InfoS("connector user is empty, using default", "user", defaultSSHUser)
-		userParam = defaultSSHUser
+		klog.V(4).InfoS("connector user is empty, using default", "user", _const.DefaultSSHUser)
+		userParam = _const.DefaultSSHUser
 	}
 	// get password in connector variable. if empty, should connector by private key.
 	passwdParam, err := variable.StringVar(nil, hostVars, _const.VariableConnector, _const.VariableConnectorPassword)
@@ -125,6 +120,10 @@ type sshConnector struct {
 //  2. PrivateKey path - if explicitly set and content not set, use ONLY this
 //  3. All parsable private keys from ~/.ssh when inventory does not specify private_key
 func (c *sshConnector) Init(context.Context) error {
+	return c.initWithDial(ssh.Dial)
+}
+
+func (c *sshConnector) initWithDial(dial func(string, string, *ssh.ClientConfig) (*ssh.Client, error)) error {
 	if c.Host == "" {
 		return errors.New("host is not set")
 	}
@@ -144,20 +143,6 @@ func (c *sshConnector) Init(context.Context) error {
 		}
 		auth = append(auth, ssh.PublicKeys(signer))
 		klog.V(4).InfoS("using private key content for authentication")
-	} else if c.useDefaultPrivateKeys {
-		homeDir, err := userHomeDir()
-		if err != nil {
-			klog.V(4).InfoS("failed to resolve home dir for default private keys", "error", err)
-		} else {
-			signers, err := DefaultPrivateKeySigners(homeDir)
-			if err != nil {
-				return err
-			}
-			if len(signers) > 0 {
-				auth = append(auth, ssh.PublicKeys(signers...))
-				klog.V(4).InfoS("using default private keys from ~/.ssh", "count", len(signers))
-			}
-		}
 	} else if c.PrivateKey != "" {
 		if _, err := os.Stat(c.PrivateKey); err != nil {
 			if os.IsNotExist(err) {
@@ -172,6 +157,20 @@ func (c *sshConnector) Init(context.Context) error {
 		}
 		auth = append(auth, ssh.PublicKeys(signer))
 		klog.V(4).InfoS("using private key file for authentication", "path", c.PrivateKey)
+	} else if c.useDefaultPrivateKeys {
+		homeDir, err := userHomeDir()
+		if err != nil {
+			klog.V(4).InfoS("failed to resolve home dir for default private keys", "error", err)
+		} else {
+			signers, err := DefaultPrivateKeySigners(homeDir)
+			if err != nil {
+				return err
+			}
+			if len(signers) > 0 {
+				auth = append(auth, ssh.PublicKeys(signers...))
+				klog.V(4).InfoS("using default private keys from ~/.ssh", "count", len(signers))
+			}
+		}
 	}
 
 	// Validate we have at least one auth method
@@ -179,7 +178,7 @@ func (c *sshConnector) Init(context.Context) error {
 		return errors.New("no authentication method available: provide password, private_key_content, or private_key")
 	}
 
-	sshClient, err := ssh.Dial("tcp", fmt.Sprintf("%s:%d", c.Host, c.Port), &ssh.ClientConfig{
+	sshClient, err := dial("tcp", fmt.Sprintf("%s:%d", c.Host, c.Port), &ssh.ClientConfig{
 		User:            c.User,
 		Auth:            auth,
 		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
@@ -188,7 +187,12 @@ func (c *sshConnector) Init(context.Context) error {
 	if err != nil {
 		return errors.Wrapf(err, "failed to dial %s:%d ssh server", c.Host, c.Port)
 	}
-	c.client = sshClient
+	success := false
+	defer func() {
+		if !success {
+			_ = sshClient.Close()
+		}
+	}()
 
 	// get shell from env
 	session, err := sshClient.NewSession()
@@ -208,6 +212,8 @@ func (c *sshConnector) Init(context.Context) error {
 		c.shell = "/bin/bash"
 	}
 
+	c.client = sshClient
+	success = true
 	return nil
 }
 

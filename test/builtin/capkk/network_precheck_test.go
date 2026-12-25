@@ -17,25 +17,24 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// Package capkk_test. CAPKK's network precheck must actually fail when the
-// configured IPv4 or IPv6 address is not assigned to any network interface.
-// The task command is rendered from the real YAML task and executed with a fake
-// `ip` binary, so a malformed shell condition cannot silently pass.
+// Package capkk_test. CAPKK's network precheck (assembled from the shared
+// precheck/network role) must actually fail when the configured IPv4 or IPv6
+// address is not assigned to any network interface. The task command is
+// rendered from the real YAML task and executed with a fake `ip` binary, so a
+// malformed shell condition cannot silently pass.
 package capkk_test
 
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"sigs.k8s.io/yaml"
 
 	"github.com/kubesphere/kubekey/v4/pkg/converter/tmpl"
 )
-
-const capkkNetworkPrecheckFile = "../../../builtin/capkk/roles/precheck/env_check/tasks/network.yaml"
 
 func TestCAPKKNetworkInterfacePrecheck(t *testing.T) {
 	bash, err := exec.LookPath("bash")
@@ -43,8 +42,9 @@ func TestCAPKKNetworkInterfacePrecheck(t *testing.T) {
 		t.Skip("bash is required to execute the network precheck command")
 	}
 
-	tasks := loadCAPKKNetworkPrecheckTasks(t, capkkNetworkPrecheckFile)
-	command := taskCommand(t, tasks, "Should found network interface")
+	dir := assembleCAPKKProject(t)
+	tasks := loadCAPKKTasks(t, filepath.Join(dir, "roles/precheck/network/tasks/main.yaml"))
+	command := taskCommand(t, tasks, "Network | Ensure required network interfaces are present")
 
 	testcases := []struct {
 		name       string
@@ -58,7 +58,7 @@ func TestCAPKKNetworkInterfacePrecheck(t *testing.T) {
 			vars:       map[string]any{"internal_ipv4": "192.0.2.10"},
 			ipOutput:   "",
 			wantError:  true,
-			wantOutput: "No ipv4 network interface found",
+			wantOutput: "The specified IPv4 address is not assigned to any network interface.",
 		},
 		{
 			name:     "present ipv4 address passes",
@@ -70,7 +70,7 @@ func TestCAPKKNetworkInterfacePrecheck(t *testing.T) {
 			vars:       map[string]any{"internal_ipv6": "2001:db8::10"},
 			ipOutput:   "",
 			wantError:  true,
-			wantOutput: "No ipv6 network interface found",
+			wantOutput: "The specified IPv6 address is not assigned to any network interface.",
 		},
 		{
 			name:     "present ipv6 address passes",
@@ -96,7 +96,7 @@ func TestCAPKKNetworkInterfacePrecheck(t *testing.T) {
 			fakeIP := fakeBin + "/ip"
 			require.NoError(t, os.WriteFile(fakeIP, []byte("#!/bin/sh\nprintf '%s\\n' \"$FAKE_IP_OUTPUT\"\n"), 0o755))
 
-			cmd := exec.Command(bash, "-c", string(rendered))
+			cmd := exec.CommandContext(t.Context(), bash, "-c", string(rendered))
 			cmd.Env = append(os.Environ(),
 				"PATH="+fakeBin+string(os.PathListSeparator)+os.Getenv("PATH"),
 				"FAKE_IP_OUTPUT="+tc.ipOutput,
@@ -113,16 +113,4 @@ func TestCAPKKNetworkInterfacePrecheck(t *testing.T) {
 			require.NoError(t, err, "output: %s", output)
 		})
 	}
-}
-
-func loadCAPKKNetworkPrecheckTasks(t *testing.T, path string) []map[string]any {
-	t.Helper()
-
-	raw, err := os.ReadFile(path)
-	require.NoError(t, err, "read %s", path)
-
-	var tasks []map[string]any
-	require.NoError(t, yaml.Unmarshal(raw, &tasks), "unmarshal %s", path)
-
-	return tasks
 }

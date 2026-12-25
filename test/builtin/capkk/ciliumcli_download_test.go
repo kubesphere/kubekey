@@ -17,47 +17,68 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// Package capkk_test. The ciliumcli artifact task must check and download the
-// cilium-cli archive, not the Helm archive.
+// Package capkk_test. In the shared-role CAPKK project, Cilium is deployed via
+// its Helm chart archive (download.artifact_url.cilium) and node artifacts are
+// fetched dynamically by .item.artifact rather than reusing the Helm URL.
 package capkk_test
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 
 	"github.com/kubesphere/kubekey/v4/pkg/converter/tmpl"
 )
 
-const capkkDownloadBinaryFile = "../../../builtin/capkk/roles/init/init-artifacts/tasks/download_binary.yaml"
+func TestCAPKKCiliumArtifactDownloadURL(t *testing.T) {
+	dir := assembleCAPKKProject(t)
 
-func TestCAPKKCiliumCLIDownloadURL(t *testing.T) {
-	tasks := loadCAPKKTasks(t, capkkDownloadBinaryFile)
-	command := taskCommand(t, tasks, "Check binaries for ciliumcli")
+	// Verify download/node resolves each artifact via its own key rather than
+	// hardcoding another artifact's URL (e.g. helm).
+	nodeDownloadTasks := loadCAPKKTasks(t, filepath.Join(dir, "roles/download/node/tasks/main.yaml"))
+	nodeTask := findTask(t, nodeDownloadTasks, "Node artifacts | Download the selected binaries into the executor cache")
+	httpGet, ok := nodeTask["http_get_file"].(map[string]any)
+	require.True(t, ok, "http_get_file arguments are a map")
+	urlExpr, ok := httpGet["url"].(string)
+	require.True(t, ok, "http_get_file.url is a string")
 
 	const (
-		ciliumCLIURL = "https://example.com/cilium-linux-amd64.tar.gz"
-		helmURL      = "https://example.com/helm-v3.18.0-linux-amd64.tar.gz"
+		artifactURL = "https://example.com/cilium-linux-amd64.tar.gz"
+		helmURL     = "https://example.com/helm-v3.18.0-linux-amd64.tar.gz"
 	)
-	vars := map[string]any{
-		"binary_dir":        "/var/lib/kubekey",
-		"item":              "amd64",
-		"cilium_version":    "1.17.0",
-		"ciliumcli_version": "v0.21.0",
-		"artifact": map[string]any{
+	renderedNodeURL, err := tmpl.Parse(map[string]any{
+		"item": map[string]any{"artifact": "ciliumcli", "arch": "amd64"},
+		"download": map[string]any{
 			"artifact_url": map[string]any{
-				"ciliumcli": map[string]any{"amd64": ciliumCLIURL},
-				"helm":      map[string]any{"amd64": helmURL},
+				"ciliumcli": artifactURL,
+				"helm":      helmURL,
 			},
 		},
-	}
+	}, urlExpr)
+	require.NoError(t, err, "render node artifact URL")
+	assert.Equal(t, artifactURL, strings.TrimSpace(string(renderedNodeURL)))
+	assert.NotContains(t, string(renderedNodeURL), helmURL)
 
-	rendered, err := tmpl.Parse(vars, command)
-	require.NoError(t, err, "render ciliumcli download command")
+	// Verify Cilium's chart URL in the assembled defaults resolves to the Cilium chart.
+	raw, err := os.ReadFile(filepath.Join(dir, "roles/defaults/defaults/main/10-download.yaml"))
+	require.NoError(t, err)
+	var defaults map[string]any
+	require.NoError(t, yaml.Unmarshal(raw, &defaults))
+	download := defaults["download"].(map[string]any)
+	artifactURLs := download["artifact_url"].(map[string]any)
+	ciliumTemplate, ok := artifactURLs["cilium"].(string)
+	require.True(t, ok, "download.artifact_url.cilium is a string")
 
-	output := string(rendered)
-	assert.Equal(t, 2, strings.Count(output, ciliumCLIURL), "both HTTP check and download must use ciliumcli URL")
-	assert.NotContains(t, output, helmURL, "ciliumcli download must not use the Helm URL")
+	defaults["zone"] = ""
+	urlTemplate, err := tmpl.Parse(defaults, ciliumTemplate)
+	require.NoError(t, err)
+	renderedCiliumURL, err := tmpl.Parse(map[string]any{"version": "1.17.0"}, string(urlTemplate))
+	require.NoError(t, err)
+	assert.Equal(t, "https://helm.cilium.io/cilium-1.17.0.tgz", strings.TrimSpace(string(renderedCiliumURL)))
+	assert.NotContains(t, string(renderedCiliumURL), "<no value>")
 }

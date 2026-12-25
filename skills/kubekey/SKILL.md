@@ -45,8 +45,8 @@ kk create config --with-kubernetes v1.37.0 -o config.yaml
 
 The commands render the embedded defaults:
 
-- `builtin/core/defaults/inventory/localhost.yaml` → `inventory.yaml`
-- `builtin/core/defaults/config/v<major.minor>.yaml` → `config.yaml` (one file per supported minor, v1.23 … v1.37)
+- `builtin/defaults/inventory/localhost.yaml` → `inventory.yaml`
+- `builtin/defaults/config/v<major.minor>.yaml` → `config.yaml` (one file per supported minor, v1.23 … v1.37)
 
 If the `kk` binary is unavailable (e.g. working inside the repository), copy the template from those paths and replace the `{{ .kubernetes.kube_version }}` placeholder with the requested version. Supported versions are `v1.23.x` … `v1.37.x`.
 
@@ -106,10 +106,10 @@ Common edits:
 Check each item against the repository, not memory:
 
 1. `apiVersion: kubekey.kubesphere.io/v1` and correct `kind`.
-2. The Kubernetes version has `builtin/core/defaults/config/v<major.minor>.yaml` (supported minors v1.23 … v1.37).
+2. The Kubernetes version has `builtin/defaults/config/v<major.minor>.yaml` (supported minors v1.23 … v1.37).
 3. `spec.hosts` is a map, every host referenced by a group exists, and every host has a connector.
 4. Node addresses match `cni.pod_cidr` address families (dual-stack: both `internal_ipv4` + `internal_ipv6`; IPv4-only: `internal_ipv4` only; IPv6-only: `internal_ipv6` only), and no node address falls inside `cni.pod_cidr` or `cni.service_cidr`. Pod CIDR and service CIDR must not overlap within the same family (cross-family pairs are allowed).
-5. CNI / CRI versions stay at the template defaults unless the user explicitly asks to change them; do not bump `kube_version` without checking the combined matrix in `builtin/core/roles/defaults/defaults/main/01-cluster_require.yaml` (`*_allowed_versions`) and the per-version defaults.
+5. CNI / CRI versions stay at the template defaults unless the user explicitly asks to change them; do not bump `kube_version` without checking the combined matrix in `builtin/roles/defaults/defaults/main/01-cluster_require.yaml` (`*_allowed_versions`) and the per-version defaults.
 6. Do not add fields that the templates do not contain and that are not in `docs/en/reference/config.md`.
 7. For dual-stack, each CIDR lists IPv4 first then IPv6, and Pod/Service CIDRs cannot be changed after installation.
 
@@ -135,4 +135,4 @@ If nodes are reachable, recommend `kk precheck -i inventory.yaml -c config.yaml`
 - `docs/en/reference/config.md` — complete configuration reference (English); `docs/zh/reference/config.md` (Chinese).
 - `docs/en/installation/high-availability.md` — HA endpoint types and constraints.
 - `docs/en/reference/storage.md` — disk / multipath settings.
-- `builtin/core/defaults/config/v<minor>.yaml` and `builtin/core/defaults/inventory/localhost.yaml` — source of truth for defaults.
+- `builtin/defaults/config/v<minor>.yaml` and `builtin/defaults/inventory/localhost.yaml` — source of truth for defaults.

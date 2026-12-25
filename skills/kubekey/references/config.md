@@ -2,7 +2,7 @@
 
 `config.yaml` is a `kind: Config` resource carrying cluster-level settings. Generate the baseline with `kk create config --with-kubernetes v1.37.0 -o config.yaml` and edit only what the user asked for.
 
-Full documentation: [docs/en/reference/config.md](../../../docs/en/reference/config.md) (Chinese: [docs/zh/reference/config.md](../../../docs/zh/reference/config.md)). Per-version defaults: `builtin/core/defaults/config/v<major.minor>.yaml`.
+Full documentation: [docs/en/reference/config.md](../../../docs/en/reference/config.md) (Chinese: [docs/zh/reference/config.md](../../../docs/zh/reference/config.md)). Per-version defaults: `builtin/defaults/config/v<major.minor>.yaml`.
 
 ## Basic Structure
 

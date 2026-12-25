@@ -1,8 +1,11 @@
+# The default inventory uses documentation addresses. Set INVENTORY_HOSTS to
+# replace the entire inventory with your hosts and same-namespace SSH Secrets.
+# Each host must include vars.internal_ipv4 (or internal_ipv6) as an object.
 ---
 apiVersion: cluster.x-k8s.io/v1beta1
 kind: Cluster
 metadata:
-  name: '${CLUSTER_NAME}'
+  name: "${CLUSTER_NAME}"
 spec:
   controlPlaneEndpoint:
     host: "${CONTROL_PLANE_ENDPOINT_HOST}"
@@ -12,43 +15,77 @@ spec:
       cidrBlocks: ${SERVICE_CIDR=["10.233.0.0/18"]}
     pods:
       cidrBlocks: ${POD_CIDR=["10.233.64.0/18"]}
-    serviceDomain: ${SERVICE_DOMAIN="cluster.local"}
+    serviceDomain: "${SERVICE_DOMAIN=cluster.local}"
   infrastructureRef:
     apiVersion: infrastructure.cluster.x-k8s.io/v1beta1
     kind: KKCluster
-    name: '${CLUSTER_NAME}'
+    name: "${CLUSTER_NAME}"
   controlPlaneRef:
-    kind: KubeadmControlPlane
     apiVersion: controlplane.cluster.x-k8s.io/v1beta1
+    kind: KubeadmControlPlane
     name: "${CLUSTER_NAME}-control-plane"
 ---
 apiVersion: infrastructure.cluster.x-k8s.io/v1beta1
 kind: KKCluster
 metadata:
-  name: '${CLUSTER_NAME}'
+  name: "${CLUSTER_NAME}"
 spec:
-  controlPlaneEndpointType: ${CONTROL_PLANE_ENDPOINT_TYPE="kube_vip"}
-  inventory: ${INVENTORY_HOSTS}
+  controlPlaneEndpointType: ${CONTROL_PLANE_ENDPOINT_TYPE="kube-vip"}
+  controlPlaneEndpoint:
+    host: "${CONTROL_PLANE_ENDPOINT_HOST}"
+    port: ${CONTROL_PLANE_ENDPOINT_PORT=6443}
+  inventory: ${INVENTORY_HOSTS=
+    - name: cp-0
+      connector:
+        type: ssh
+        host: 192.0.2.11
+        port: 22
+        user: ubuntu
+        secretRef:
+          name: cp-0-ssh
+          privateKeyKey: ssh-privatekey
+      vars:
+        internal_ipv4: 192.0.2.11
+    - name: worker-0
+      connector:
+        type: ssh
+        host: 192.0.2.21
+        port: 22
+        user: ubuntu
+        secretRef:
+          name: worker-0-ssh
+          privateKeyKey: ssh-privatekey
+      vars:
+        internal_ipv4: 192.0.2.21}
+  components:
+    cni:
+      type: calico
+    storageClass:
+      local:
+        enabled: true
+        default: true
+    nodeLabelPolicy:
+      removeControlPlaneTaintForWorkers: false
 ---
-kind: KubeadmControlPlane
 apiVersion: controlplane.cluster.x-k8s.io/v1beta1
+kind: KubeadmControlPlane
 metadata:
   name: "${CLUSTER_NAME}-control-plane"
 spec:
   version: "${KUBERNETES_VERSION}"
-  replicas: ${CONTROL_PLANE_MACHINE_COUNT}
+  replicas: ${CONTROL_PLANE_MACHINE_COUNT=1}
   machineTemplate:
     infrastructureRef:
-      kind: KKMachineTemplate
       apiVersion: infrastructure.cluster.x-k8s.io/v1beta1
+      kind: KKMachineTemplate
       name: "${CLUSTER_NAME}-control-plane"
   kubeadmConfigSpec:
     initConfiguration:
       nodeRegistration:
-        criSocket: ${CRI_SOCKET=unix:///run/containerd/containerd.sock}
+        criSocket: "${CRI_SOCKET=unix:///run/containerd/containerd.sock}"
     joinConfiguration:
       nodeRegistration:
-        criSocket: ${CRI_SOCKET=unix:///run/containerd/containerd.sock}
+        criSocket: "${CRI_SOCKET=unix:///run/containerd/containerd.sock}"
 ---
 apiVersion: infrastructure.cluster.x-k8s.io/v1beta1
 kind: KKMachineTemplate
@@ -59,7 +96,9 @@ spec:
     spec:
       roles:
         - control-plane
-        - master
+      config:
+        cri:
+          container_manager: "${CRI_CONTAINER_MANAGER=containerd}"
 ---
 apiVersion: cluster.x-k8s.io/v1beta1
 kind: MachineDeployment
@@ -67,33 +106,39 @@ metadata:
   name: "${CLUSTER_NAME}-md-0"
 spec:
   clusterName: "${CLUSTER_NAME}"
-  replicas: ${WORKER_MACHINE_COUNT}
+  replicas: ${WORKER_MACHINE_COUNT=1}
   selector:
-    matchLabels: 
-      "cluster.x-k8s.io/cluster-name": "${CLUSTER_NAME}"
+    matchLabels:
+      cluster.x-k8s.io/deployment-name: "${CLUSTER_NAME}-md-0"
   template:
+    metadata:
+      labels:
+        cluster.x-k8s.io/deployment-name: "${CLUSTER_NAME}-md-0"
     spec:
       clusterName: "${CLUSTER_NAME}"
       version: "${KUBERNETES_VERSION}"
       bootstrap:
         configRef:
-          name: "${CLUSTER_NAME}-md-0"
           apiVersion: bootstrap.cluster.x-k8s.io/v1beta1
           kind: KubeadmConfigTemplate
+          name: "${CLUSTER_NAME}-md-0"
       infrastructureRef:
-        name: "${CLUSTER_NAME}-md-0"
         apiVersion: infrastructure.cluster.x-k8s.io/v1beta1
         kind: KKMachineTemplate
+        name: "${CLUSTER_NAME}-md-0"
 ---
 apiVersion: infrastructure.cluster.x-k8s.io/v1beta1
 kind: KKMachineTemplate
 metadata:
-  name: '${CLUSTER_NAME}-md-0'
+  name: "${CLUSTER_NAME}-md-0"
 spec:
   template:
     spec:
       roles:
         - worker
+      config:
+        cri:
+          container_manager: "${CRI_CONTAINER_MANAGER=containerd}"
 ---
 apiVersion: bootstrap.cluster.x-k8s.io/v1beta1
 kind: KubeadmConfigTemplate
@@ -104,4 +149,4 @@ spec:
     spec:
       joinConfiguration:
         nodeRegistration:
-          criSocket: ${CRI_SOCKET=unix:///run/containerd/containerd.sock}
+          criSocket: "${CRI_SOCKET=unix:///run/containerd/containerd.sock}"
