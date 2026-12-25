@@ -6,22 +6,14 @@
 
 ### 使用 clusterctl 安装
 
-根据你的环境设置发布版本和管理集群 kubeconfig。配置 `clusterctl` 使用 CAPKK 发布仓库或你的镜像源。
+按 Cluster API 官方 quick-start 流程，使用 KubeKey infrastructure provider 初始化管理集群：
 
 ```sh
-cat > clusterctl-capkk.yaml <<EOF_CONFIG
-providers:
-  - name: kk
-    type: InfrastructureProvider
-    url: https://github.com/kubesphere/kubekey/releases/${CAPKK_VERSION}/infrastructure-components.yaml
-EOF_CONFIG
-
-clusterctl init --kubeconfig "$MGMT_KUBECONFIG" --config clusterctl-capkk.yaml \
-  --core "cluster-api:${CAPI_VERSION}" \
-  --bootstrap "kubeadm:${CAPI_VERSION}" \
-  --control-plane "kubeadm:${CAPI_VERSION}" \
-  --infrastructure "kk:${CAPKK_VERSION}"
+# Initialize the management cluster
+clusterctl init --infrastructure kubekey
 ```
+
+如需固定版本或使用镜像发布源，请参考 [Cluster API quick-start](https://cluster-api.sigs.k8s.io/user/quick-start.html) 以及你所用环境对应的 provider 发布配置。
 
 ### 使用 Helm 安装
 
@@ -52,8 +44,8 @@ export INVENTORY_HOSTS='[
   {"name":"worker-0","connector":{"type":"ssh","host":"192.0.2.21","port":22,"user":"ubuntu","secretRef":{"name":"worker-0-ssh","privateKeyKey":"ssh-privatekey"}},"vars":{"internal_ipv4":"192.0.2.21"}}
 ]'
 
-clusterctl generate cluster example --kubeconfig "$MGMT_KUBECONFIG" --config clusterctl-capkk.yaml \
-  --infrastructure "kk:${CAPKK_VERSION}" --target-namespace "$WORKLOAD_NAMESPACE" \
+clusterctl generate cluster example --kubeconfig "$MGMT_KUBECONFIG" \
+  --infrastructure "kubekey:${CAPKK_VERSION}" --target-namespace "$WORKLOAD_NAMESPACE" \
   --kubernetes-version "$KUBERNETES_VERSION" --control-plane-machine-count 1 --worker-machine-count 1 \
   > example.yaml
 ```
@@ -68,8 +60,8 @@ clusterctl generate cluster example --kubeconfig "$MGMT_KUBECONFIG" --config clu
 
 ```sh
 export DEDICATED_WORKER_MACHINE_COUNT=1
-clusterctl generate cluster example-ha --kubeconfig "$MGMT_KUBECONFIG" --config clusterctl-capkk.yaml \
-  --infrastructure "kk:${CAPKK_VERSION}" --flavor ha --target-namespace "$WORKLOAD_NAMESPACE" \
+clusterctl generate cluster example-ha --kubeconfig "$MGMT_KUBECONFIG" \
+  --infrastructure "kubekey:${CAPKK_VERSION}" --flavor ha --target-namespace "$WORKLOAD_NAMESPACE" \
   --kubernetes-version "$KUBERNETES_VERSION" --control-plane-machine-count 3 --worker-machine-count 1 \
   > example-ha.yaml
 ```

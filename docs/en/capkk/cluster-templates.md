@@ -6,22 +6,14 @@ Use an isolated management cluster for initial validation. Choose matching versi
 
 ### Install with clusterctl
 
-Set the release and management kubeconfig for your environment. Configure `clusterctl` to use the CAPKK release repository or your mirror.
+Use the official Cluster API quick-start flow and initialize the management cluster with the KubeKey infrastructure provider:
 
 ```sh
-cat > clusterctl-capkk.yaml <<EOF_CONFIG
-providers:
-  - name: kk
-    type: InfrastructureProvider
-    url: https://github.com/kubesphere/kubekey/releases/${CAPKK_VERSION}/infrastructure-components.yaml
-EOF_CONFIG
-
-clusterctl init --kubeconfig "$MGMT_KUBECONFIG" --config clusterctl-capkk.yaml \
-  --core "cluster-api:${CAPI_VERSION}" \
-  --bootstrap "kubeadm:${CAPI_VERSION}" \
-  --control-plane "kubeadm:${CAPI_VERSION}" \
-  --infrastructure "kk:${CAPKK_VERSION}"
+# Initialize the management cluster
+clusterctl init --infrastructure kubekey
 ```
+
+To pin versions or use a mirrored release, follow the [Cluster API quick-start](https://cluster-api.sigs.k8s.io/user/quick-start.html) and the provider-specific release settings for your environment.
 
 ### Install with Helm
 
@@ -52,8 +44,8 @@ export INVENTORY_HOSTS='[
   {"name":"worker-0","connector":{"type":"ssh","host":"192.0.2.21","port":22,"user":"ubuntu","secretRef":{"name":"worker-0-ssh","privateKeyKey":"ssh-privatekey"}},"vars":{"internal_ipv4":"192.0.2.21"}}
 ]'
 
-clusterctl generate cluster example --kubeconfig "$MGMT_KUBECONFIG" --config clusterctl-capkk.yaml \
-  --infrastructure "kk:${CAPKK_VERSION}" --target-namespace "$WORKLOAD_NAMESPACE" \
+clusterctl generate cluster example --kubeconfig "$MGMT_KUBECONFIG" \
+  --infrastructure "kubekey:${CAPKK_VERSION}" --target-namespace "$WORKLOAD_NAMESPACE" \
   --kubernetes-version "$KUBERNETES_VERSION" --control-plane-machine-count 1 --worker-machine-count 1 \
   > example.yaml
 ```
@@ -68,8 +60,8 @@ Set `INVENTORY_HOSTS` to a replacement array with at least five eligible hosts f
 
 ```sh
 export DEDICATED_WORKER_MACHINE_COUNT=1
-clusterctl generate cluster example-ha --kubeconfig "$MGMT_KUBECONFIG" --config clusterctl-capkk.yaml \
-  --infrastructure "kk:${CAPKK_VERSION}" --flavor ha --target-namespace "$WORKLOAD_NAMESPACE" \
+clusterctl generate cluster example-ha --kubeconfig "$MGMT_KUBECONFIG" \
+  --infrastructure "kubekey:${CAPKK_VERSION}" --flavor ha --target-namespace "$WORKLOAD_NAMESPACE" \
   --kubernetes-version "$KUBERNETES_VERSION" --control-plane-machine-count 3 --worker-machine-count 1 \
   > example-ha.yaml
 ```
