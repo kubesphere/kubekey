@@ -3,7 +3,7 @@
   when: .ciliumcli_version | empty | not
   copy:
     src: >-
-      {{ .binary_dir }}/cni/cilium/ciliumcli-{{ .ciliumcli_version }}/{{ .item }}
+      {{ .binary_dir }}/cni/cilium/ciliumcli-{{ .ciliumcli_version }}/{{ .binary_type }}
     dest: /usr/local/bin/cilium
 
 - name: Sync cilium helm chart package
