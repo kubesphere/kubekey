@@ -1,7 +1,7 @@
 ---
 - name: Check if docker is installed
   ignore_errors: true
-  command: docker version --format '{{ .Client.Version }}' 2>/dev/null || true
+  command: docker version --format '{{ "{{" }} .Client.Version {{ "}}" }}' 2>/dev/null || true
   register: docker_install_version
 
 - name: Install docker
