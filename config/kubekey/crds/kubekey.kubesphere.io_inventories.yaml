@@ -141,6 +141,13 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              endpoint:
+                description: |-
+                  Endpoint is the API server URL clients outside the cluster use to
+                  reach the cluster, for example https://192.0.2.100:6443. The driver
+                  records it when it can resolve the address from the cluster
+                  configuration.
+                type: string
               kubeconfig:
                 description: |-
                   Kubeconfig is the base64 encoded admin kubeconfig of the installed

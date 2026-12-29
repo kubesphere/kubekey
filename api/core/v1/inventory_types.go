@@ -77,6 +77,12 @@ type InventoryStatus struct {
 	// consumers can reach the cluster without knowing the workdir layout.
 	// +optional
 	Kubeconfig string `json:"kubeconfig,omitempty"`
+	// Endpoint is the API server URL clients outside the cluster use to
+	// reach the cluster, for example https://192.0.2.100:6443. The driver
+	// records it when it can resolve the address from the cluster
+	// configuration.
+	// +optional
+	Endpoint string `json:"endpoint,omitempty"`
 	// Conditions report the current state of the inventory.
 	// +optional
 	// +patchMergeKey=type
