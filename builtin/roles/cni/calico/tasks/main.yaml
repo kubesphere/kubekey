@@ -85,4 +85,4 @@
   command: |
     set -e
     staging_dir='{{ .component_staging_dir | default "/etc/kubernetes/cni" | replace "'" "'\"'\"'" }}'
-    helm{{- with .component_kubeconfig }} --kubeconfig '{{ . | replace "'" "'\"'\"'" }}'{{ end }} upgrade --install --reuse-values --create-namespace --namespace tigera-operator calico "$staging_dir"/tigera-operator-{{ .cni.calico_version }}.tgz -f "$staging_dir"/calico-default-values.yaml {{ if .cni.calico.values | empty | not }}-f "$staging_dir"/calico-custom-values.yaml{{ end }}
+    HELM_DRIVER=configmap helm{{- with .component_kubeconfig }} --kubeconfig '{{ . | replace "'" "'\"'\"'" }}'{{ end }} upgrade --install --reuse-values --namespace tigera-operator calico "$staging_dir"/tigera-operator-{{ .cni.calico_version }}.tgz -f "$staging_dir"/calico-default-values.yaml {{ if .cni.calico.values | empty | not }}-f "$staging_dir"/calico-custom-values.yaml{{ end }}

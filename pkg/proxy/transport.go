@@ -150,6 +150,16 @@ type transport struct {
 // RoundTrip deal proxy transport http.Request.
 func (l *transport) RoundTrip(request *http.Request) (*http.Response, error) {
 	if l.restClient != nil && !strings.HasPrefix(request.URL.Path, "/apis/"+kkcorev1alpha1.SchemeGroupVersion.String()) {
+		// Aggregated discovery in the remote cluster describes only the API
+		// versions and resources it serves, so it would omit the local Task
+		// version handled by this transport. Without the aggregated format,
+		// the REST mapper falls back to per-group-version discovery, which
+		// reaches the local /apis/kubekey.kubesphere.io/v1alpha1 handler.
+		if request.Method == http.MethodGet && (request.URL.Path == "/api" || request.URL.Path == "/apis") {
+			request = request.Clone(request.Context())
+			request.Header = request.Header.Clone()
+			request.Header.Set("Accept", runtime.ContentTypeJSON)
+		}
 		return l.restClient.Transport.RoundTrip(request)
 	}
 

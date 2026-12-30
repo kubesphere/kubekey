@@ -385,13 +385,13 @@ func componentPolicy(name string, cfg componentConfig) (componentPermissions, er
 	release := rule("", "configmaps")
 	release.Verbs = append(slices.Clone(write), "list")
 	p := componentPermissions{namespaced: []rbacv1.PolicyRule{release, rule("", "serviceaccounts")}}
-	addRBAC := func(role string) {
+	addRBAC := func(roles ...string) {
 		// Kubernetes' RBAC escalation checks still apply to role and binding
 		// writes. The executor receives neither bind nor escalate.
 		for _, resource := range []string{"clusterroles", "clusterrolebindings"} {
 			existing := rule(rbacv1.GroupName, resource)
 			existing.Verbs = []string{"get", "update", "patch", "delete"}
-			existing.ResourceNames = []string{role}
+			existing.ResourceNames = roles
 			create := rule(rbacv1.GroupName, resource)
 			create.Verbs = []string{"create"}
 			p.cluster = append(p.cluster, existing, create)
@@ -420,10 +420,10 @@ func componentPolicy(name string, cfg componentConfig) (componentPermissions, er
 			}
 			p.namespace = "tigera-operator"
 			p.namespaced = append(p.namespaced, rule("apps", "deployments"), rule(rbacv1.GroupName, "roles", "rolebindings"))
-			p.cluster = append(p.cluster, rule("operator.tigera.io", "installations", "apiservers"),
+			p.cluster = append(p.cluster, rule("operator.tigera.io", "installations", "apiservers", "goldmanes", "whiskers"),
 				rbacv1.PolicyRule{APIGroups: []string{"apiextensions.k8s.io"}, Resources: []string{"customresourcedefinitions"},
 					Verbs: []string{"get", "list", "watch", "create", "patch", "update"}})
-			addRBAC("tigera-operator")
+			addRBAC("tigera-operator", "tigera-operator-secrets")
 		default:
 			return p, errors.New("CNI type has no scoped component access profile")
 		}
@@ -627,7 +627,7 @@ func prepareComponentNamespace(ctx context.Context, client ctrlclient.Client, po
 }
 
 func ensureComponentResource(ctx context.Context, client ctrlclient.Client, reader ctrlclient.Reader, want ctrlclient.Object, pb *kkcorev1.Playbook, op *capkkinfrav1beta1.ComponentOperationStatus, cluster string) error {
-	want.SetLabels(map[string]string{componentIdentityLabel: pb.Name})
+	want.SetLabels(map[string]string{componentIdentityLabel: pb.Name, attemptResourceLabel: pb.Name})
 	if cluster == "management" {
 		want.SetOwnerReferences(pb.OwnerReferences)
 	}

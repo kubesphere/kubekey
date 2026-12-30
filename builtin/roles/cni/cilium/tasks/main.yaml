@@ -25,4 +25,4 @@
   command: |
     set -e
     staging_dir='{{ .component_staging_dir | default "/etc/kubernetes/cni" | replace "'" "'\"'\"'" }}'
-    helm{{- with .component_kubeconfig }} --kubeconfig '{{ . | replace "'" "'\"'\"'" }}'{{ end }} upgrade --install --reuse-values --namespace kube-system cilium "$staging_dir"/cilium-{{ .cni.cilium_version }}.tgz -f "$staging_dir"/cilium-default-values.yaml {{ if .cni.cilium.values | empty | not }}-f "$staging_dir"/cilium-custom-values.yaml{{ end }}
+    HELM_DRIVER=configmap helm{{- with .component_kubeconfig }} --kubeconfig '{{ . | replace "'" "'\"'\"'" }}'{{ end }} upgrade --install --reuse-values --namespace kube-system cilium "$staging_dir"/cilium-{{ .cni.cilium_version }}.tgz -f "$staging_dir"/cilium-default-values.yaml {{ if .cni.cilium.values | empty | not }}-f "$staging_dir"/cilium-custom-values.yaml{{ end }}

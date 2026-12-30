@@ -23,5 +23,5 @@
   command: |
     set -e
     staging_dir='{{ .component_staging_dir | default "/etc/kubernetes/storageclass" | replace "'" "'\"'\"'" }}'
-    helm{{- with .component_kubeconfig }} --kubeconfig '{{ . | replace "'" "'\"'\"'" }}'{{ end }} upgrade --install localpv-provisioner "$staging_dir"/localpv-provisioner-{{ .storage_class.localpv_provisioner_version }}.tgz --namespace kube-system \
+    HELM_DRIVER=configmap helm{{- with .component_kubeconfig }} --kubeconfig '{{ . | replace "'" "'\"'\"'" }}'{{ end }} upgrade --install localpv-provisioner "$staging_dir"/localpv-provisioner-{{ .storage_class.localpv_provisioner_version }}.tgz --namespace kube-system \
       -f "$staging_dir"/localpv-default-values.yaml {{ if .storage_class.local.values | empty | not }}-f "$staging_dir"/localpv-custom-values.yaml{{ end }}
