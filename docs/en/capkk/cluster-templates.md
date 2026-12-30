@@ -50,7 +50,7 @@ clusterctl generate cluster example --kubeconfig "$MGMT_KUBECONFIG" \
   > example.yaml
 ```
 
-Pre-create the referenced Secrets in the workload object's namespace on the **management** cluster. Update `CRI_CONTAINER_MANAGER` and `CRI_SOCKET` together if changing the runtime. The example uses containerd for KCP init, control-plane join, and worker join. Set CNI, StorageClass, and the node label policy on `KKCluster.spec.components`. See [SSH credential setup](credentials-and-security.md).
+Pre-create the referenced Secrets in the workload object's namespace on the **management** cluster. Update `CRI_CONTAINER_MANAGER` and `CRI_SOCKET` together if changing the runtime. The example uses containerd for KCP init, control-plane join, and worker join. Set CNI, StorageClass, and the node label policy on `KKCluster.spec.components`. See [SSH credential setup](credentials-and-security.md) and [Prepare component installation authorization](credentials-and-security.md#prepare-component-installation-authorization).
 
 ## Generate a three-control-plane cluster with two worker deployments
 

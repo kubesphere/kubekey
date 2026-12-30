@@ -53,6 +53,19 @@ The consolidated chart grants each manager explicit ClusterRole rules and a name
 
 The CAPKK manager uses a protected workload-cluster connection to issue a short-lived `TokenRequest` for a component attempt. That identity is scoped to the component's approved resources and actions. Use the attempt's read-only kubeconfig only for the relevant workload API command. Management API traffic and Playbook status updates continue to use the Pod's management-cluster identity. Confirm temporary credentials and bindings are removed after completion. If authorization expires during an operation, verify what completed before requesting another attempt. See [Kubernetes ServiceAccount credentials](https://kubernetes.io/docs/reference/access-authn-authz/service-accounts-admin/).
 
+## Prepare component installation authorization
+
+Cluster-level CNI and StorageClass components run from a localhost attempt with a short-lived workload identity. The identity is limited to the approved resources and verbs for the selected component profile and has no Secret access. The bundled component roles therefore set `HELM_DRIVER=configmap`, so Helm stores each release in a ConfigMap in the release namespace.
+
+The scoped profiles currently cover Calico and Flannel CNI and the local StorageClass (`localpv-provisioner` 4.4.0 with `local.enabled: true`). Other CNI types, `multi_cni`, NFS, and other StorageClass versions fail before dispatch with a missing scoped component access profile.
+
+The charts also create ClusterRoles and ClusterRoleBindings whose rules exceed the attempt identity. Kubernetes RBAC escalation prevention rejects creating those objects from the attempt. Pre-create the chart RBAC objects before the first component attempt so Helm can update them as part of the release:
+
+- Calico, release `calico` in namespace `tigera-operator`: the `tigera-operator` and `tigera-operator-secrets` ClusterRoles, the `tigera-operator` ClusterRoleBinding, and the `tigera-operator-secrets` RoleBinding in `tigera-operator`.
+- Local StorageClass, release `localpv-provisioner` in namespace `kube-system`: the `localpv-provisioner` ClusterRole and ClusterRoleBinding.
+
+Create the objects with the rules from the chart and add the Helm release ownership metadata to every object: label `app.kubernetes.io/managed-by: Helm`, and annotations `meta.helm.sh/release-name` and `meta.helm.sh/release-namespace` matching the release. The component attempt can then update these named objects. For an existing StorageClass, ensure `openebs-hostpath` belongs to the `localpv-provisioner` release in `kube-system`; CAPKK rejects the storage component if its ownership differs.
+
 ## Retire old administrator kubeconfig copies
 
 Inspect upgraded nodes for copies of `/etc/kubernetes/admin.conf` distributed by older CAPKK workflows. Check consumers and establish scoped replacement kubeconfigs before removing those copies and any shared-volume or backup copies. Preserve kubeadm-managed control-plane files still required by the operator. Handle exposed certificates according to their identity and privileges. Removing the file leaves any copies of its client certificate usable until expiration or revocation of the relevant trust or privileges. Older `system:masters` credentials bypass ordinary RBAC, so review the cluster's client CA response plan if such a credential leaked. See [kubeadm certificate management](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-certs/).

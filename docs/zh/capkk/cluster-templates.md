@@ -50,7 +50,7 @@ clusterctl generate cluster example --kubeconfig "$MGMT_KUBECONFIG" \
   > example.yaml
 ```
 
-请在**管理集群**上、工作负载对象所在的同一命名空间中预先创建所引用的 Secret。如果要更改运行时，请同时更新 `CRI_CONTAINER_MANAGER` 和 `CRI_SOCKET`。示例中 KCP init、控制平面 join 和 worker join 均使用 containerd。在 `KKCluster.spec.components` 上设置 CNI、StorageClass 以及节点 label 策略。参见 [SSH 凭据设置](credentials-and-security.md)。
+请在**管理集群**上、工作负载对象所在的同一命名空间中预先创建所引用的 Secret。如果要更改运行时，请同时更新 `CRI_CONTAINER_MANAGER` 和 `CRI_SOCKET`。示例中 KCP init、控制平面 join 和 worker join 均使用 containerd。在 `KKCluster.spec.components` 上设置 CNI、StorageClass 以及节点 label 策略。参见 [SSH 凭据设置](credentials-and-security.md) 和 [准备组件安装授权](credentials-and-security.md#准备组件安装授权)。
 
 ## 生成三控制平面 + 两个 worker deployment 的集群
 

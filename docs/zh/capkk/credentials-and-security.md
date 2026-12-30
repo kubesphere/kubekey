@@ -53,6 +53,19 @@ connector 范围内的命令脱敏、敏感文件下发和受管 executor 门控
 
 CAPKK 管理器使用受保护的工作负载集群连接，为组件执行尝试签发短期 `TokenRequest`。该身份仅限于该组件已批准的资源和动作。只能将该执行尝试的只读 kubeconfig 用于相关工作负载 API 命令。管理集群 API 流量和 Playbook status 更新仍使用 Pod 的管理集群身份。确认临时凭据和绑定在完成后被移除。如果操作过程中授权过期，请先核实已完成的动作，再请求新的执行尝试。参见 [Kubernetes ServiceAccount credentials](https://kubernetes.io/docs/reference/access-authn-authz/service-accounts-admin/)。
 
+## 准备组件安装授权
+
+集群级 CNI 和 StorageClass 组件由 localhost 执行尝试使用短期工作负载身份安装。该身份仅拥有所选组件 profile 已批准的资源和动作，不能访问 Secret。因此，内置组件 role 设置 `HELM_DRIVER=configmap`，由 Helm 将 release 记录保存在 release 命名空间的 ConfigMap 中。
+
+当前的限定权限 profile 仅覆盖 Calico、Flannel CNI 以及本地 StorageClass（`localpv-provisioner` 4.4.0 且 `local.enabled: true`）。其他 CNI 类型、`multi_cni`、NFS 以及其他 StorageClass 版本会在下发前因缺少限定权限的组件访问 profile 而被拒绝。
+
+chart 还会创建权限范围超出尝试身份的 ClusterRole 和 ClusterRoleBinding。Kubernetes 的 RBAC 越权检查会拒绝执行尝试创建这些对象。请在首次组件执行尝试前预先创建 chart 中的 RBAC 对象，以便 Helm 将其作为 release 的一部分更新：
+
+- Calico，release 为 `calico`、命名空间为 `tigera-operator`：创建 `tigera-operator` 和 `tigera-operator-secrets` 两个 ClusterRole、`tigera-operator` ClusterRoleBinding，以及 `tigera-operator` 命名空间中的 `tigera-operator-secrets` RoleBinding。
+- 本地 StorageClass，release 为 `localpv-provisioner`、命名空间为 `kube-system`：创建 `localpv-provisioner` ClusterRole 和 ClusterRoleBinding。
+
+使用 chart 中的规则创建这些对象，并为每个对象添加 Helm release 的归属元数据：label `app.kubernetes.io/managed-by: Helm`，以及和 release 一致的注解 `meta.helm.sh/release-name`、`meta.helm.sh/release-namespace`。完成预创建后，组件尝试才能更新这些指定名称的对象。如果已存在 StorageClass，请确认 `openebs-hostpath` 属于 `kube-system` 中的 `localpv-provisioner` release；归属不一致时 CAPKK 会拒绝该 storage 组件。
+
 ## 清理旧的管理员 kubeconfig 副本
 
 检查升级后的节点上是否仍有旧版 CAPKK 工作流分发的 `/etc/kubernetes/admin.conf` 副本。确认使用方并建立权限范围受限的替代 kubeconfig 后，再删除这些副本以及共享卷/备份中的副本。请保留 kubeadm 仍然需要的控制平面文件。对已暴露的证书，按其身份和权限进行处置。删除文件并不会使其客户端证书副本立即失效；在相关信任或权限过期/吊销前，这些副本仍可继续使用。旧的 `system:masters` 凭据会绕过常规 RBAC，因此如果此类凭据泄露，需要评估集群客户端 CA 的应对方案。参见 [kubeadm certificate management](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-certs/)。
