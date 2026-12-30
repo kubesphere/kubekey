@@ -40,7 +40,7 @@ import (
 func TestCAPKKKubeVIPEndpointTypeConditions(t *testing.T) {
 	dir := assembleCAPKKProject(t)
 	precheckTasks := loadCAPKKTasks(t, filepath.Join(dir, "roles/precheck/kubernetes/tasks/main.yaml"))
-	uninstallTasks := loadCAPKKTasks(t, filepath.Join(dir, "roles/uninstall/kubernetes/tasks/network_managed.yaml"))
+	uninstallTasks := loadCAPKKTasks(t, filepath.Join(dir, "roles/uninstall/kubernetes/tasks/network.yaml"))
 
 	testcases := []struct {
 		name         string

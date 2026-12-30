@@ -18,6 +18,4 @@
 
 - include_tasks: ../../tasks/kubernetes.yaml
 
-- include_tasks: ../../tasks/network_interfaces.yaml
-
-- include_tasks: ../../tasks/network_managed.yaml
+- include_tasks: ../../tasks/network.yaml

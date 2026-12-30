@@ -220,7 +220,7 @@ func TestCAPKKSharedKubeVIPTemplates(t *testing.T) {
 				if tc.useSuperAdmin != nil {
 					vars["kube_vip_use_super_admin"] = tc.useSuperAdmin
 				}
-				vars["kube_vip_interface"] = "eth0"
+				vars["kube_vip_interface"] = map[string]any{"stdout": "eth0\n"}
 				rendered, err := tmpl.Parse(vars, string(raw))
 				require.NoError(t, err)
 				var pod corev1.Pod
@@ -480,9 +480,14 @@ func TestCAPKKOfflineBundleVerification(t *testing.T) {
 				require.NoError(t, os.WriteFile(filepath.Join(bundle, bin), []byte("corrupt"), 0o600))
 			}
 			vars := map[string]any{
-				"binary_dir": bundle, "binary_type": "arm64", "node_image_archive": archive,
+				"binary_dir": bundle, "binary_type": "arm64",
 				"node_downloads": []map[string]any{{"artifact": "kubeadm", "path": bin}},
-				"node_images":    []string{"registry.k8s.io/pause:3.10"},
+				"kubernetes": map[string]any{
+					"kube_version":      "v1.31.0",
+					"image_repository":  "registry.k8s.io",
+					"sandbox_image":     map[string]any{"registry": "registry.k8s.io", "repository": "pause", "tag": "3.10"},
+					"control_plane_endpoint": map[string]any{"type": "dns"},
+				},
 			}
 			script, err := tmpl.ParseFunc(vars, command, tmpl.StringFunc)
 			require.NoError(t, err)

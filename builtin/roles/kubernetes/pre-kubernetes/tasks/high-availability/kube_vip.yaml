@@ -1,5 +1,5 @@
 - include_tasks: kube_vip_interface.yaml
-  when: .kube_vip_interface | default "" | empty
+  when: empty (.kube_vip_interface.stdout | default "")
 
 # Resolve endpoint-derived defaults against the effective host variables.
 - name: Kubevip | Set endpoint-derived VIP defaults
@@ -15,5 +15,5 @@
 - name: Kubevip | Generate kube-vip manifest file
   template:
     src: >-
-      {{ .pre_kubernetes_template_prefix | default "" }}kubevip/kubevip.{{ .kubernetes.control_plane_endpoint.kube_vip.mode }}
+      kubevip/kubevip.{{ .kubernetes.control_plane_endpoint.kube_vip.mode }}
     dest: /etc/kubernetes/manifests/kube-vip.yaml

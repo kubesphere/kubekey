@@ -678,7 +678,11 @@ Rules:
 - `fileExists` fails on a nil argument; guard with `{{ .x | default "" | fileExists }}`.
 - A `when` value can be a string or a list; list entries are ANDed. Inherited conditions from role / block / parent block are cumulative.
 
-### 4.9 Cluster Configuration Invariants
+### 4.9 Role and Playbook Authoring
+
+- Avoid excessive intermediate variables, especially `set_fact` values. Derive values inline in templates or commands when they are used once; only introduce a `set_fact` (or `register`) when the value is consumed by multiple tasks or a conditional, and name it after its actual meaning rather than a generic or role-specific placeholder.
+
+### 4.10 Cluster Configuration Invariants
 
 - Dual-stack: `cni.pod_cidr` and `cni.service_cidr` each hold one CIDR or a comma-separated pair with IPv4 first then IPv6; the two may list different families, but same-family ranges must not overlap. Node `internal_ipv4` / `internal_ipv6` must match the families of `cni.pod_cidr` (dual-stack: both addresses on every node; IPv4-only: `internal_ipv4` only; IPv6-only: `internal_ipv6` only), and node addresses must not fall inside the pod or service CIDRs. Pod and Service CIDRs cannot be changed after installation.
 - DNS: kubelet `--cluster-dns`, CoreDNS Corefile, NodeLocalDNS upstream and the CoreDNS Service IP (the third address of the service CIDR) must agree; NodeLocalDNS defaults to `169.254.25.10` and is disabled for pure IPv6.

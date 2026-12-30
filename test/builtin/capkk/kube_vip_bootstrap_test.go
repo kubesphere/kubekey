@@ -49,17 +49,11 @@ func TestKubeVIPBootstrapKubeconfigSwitch(t *testing.T) {
 	require.NoError(t, err)
 
 	var detect kkprojectv1.Block
-	var controlPlane string
 	precheck, detection, apply := -1, -1, -1
 	var vipRoles []kkprojectv1.Role
 	var vipPlays []int
 	for i, play := range book.Play {
 		for _, task := range play.PreTasks {
-			if facts, ok := task.UnknownField["set_fact"].(map[string]any); ok {
-				if expr, ok := facts["capkk_control_plane"].(string); ok {
-					controlPlane = expr
-				}
-			}
 			if args, ok := task.UnknownField["cabpk"].(map[string]any); ok && args["phase"] == "precheck" {
 				precheck = i
 			}
@@ -80,7 +74,6 @@ func TestKubeVIPBootstrapKubeconfigSwitch(t *testing.T) {
 			}
 		}
 	}
-	require.NotEmpty(t, controlPlane)
 	require.NotEmpty(t, detect.Register)
 	require.Equal(t, "localhost", detect.DelegateTo)
 	require.Len(t, vipRoles, 2)
@@ -117,7 +110,7 @@ func TestKubeVIPBootstrapKubeconfigSwitch(t *testing.T) {
 				t.Run(mode, func(t *testing.T) {
 					vars := map[string]any{
 						"cloud_config_dir":   cloud,
-						"kube_vip_interface": "eth0",
+						"kube_vip_interface": map[string]any{"stdout": "eth0\n"},
 						"kubernetes": map[string]any{
 							"roles":        tc.roles,
 							"kube_version": tc.version,
@@ -127,9 +120,6 @@ func TestKubeVIPBootstrapKubeconfigSwitch(t *testing.T) {
 							}},
 						},
 					}
-					isControlPlane, err := tmpl.ParseBool(vars, controlPlane)
-					require.NoError(t, err)
-					vars["capkk_control_plane"] = isControlPlane
 					active, err := tmpl.ParseBool(vars, detect.When.Data...)
 					require.NoError(t, err)
 					if active {
@@ -192,6 +182,9 @@ func renderKubeVIPKubeconfig(t *testing.T, p project.Project, role kkprojectv1.R
 			require.NoError(t, err)
 			anns := task.UnknownField["annotations"].(map[string]string)
 			raw, err := p.ReadFile(filepath.Join(anns[kkcorev1alpha1.TaskAnnotationRelativePath], "templates", src))
+			if os.IsNotExist(err) && strings.HasPrefix(src, "kubevip/") {
+				raw, err = p.ReadFile(filepath.Join("roles/kubernetes/pre-kubernetes/templates", src))
+			}
 			require.NoError(t, err)
 			rendered, err := tmpl.Parse(vars, string(raw))
 			require.NoError(t, err)

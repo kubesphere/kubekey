@@ -29,7 +29,7 @@ CAPKK 在一组可通过 SSH 访问的 Linux 主机清单上创建 Kubernetes �
 
 镜像化固定版本的 manager 与 executor 镜像（包括每种架构对应的镜像）。提前准备 CAPI、CABPK、KCP、cert-manager 以及工作负载集群所需制品。主机离线包必须覆盖所选 Kubernetes 二进制、运行时、OS 软件包、CNI 二进制、组件 chart 与镜像，以及 kubeadm 使用的精确镜像引用。下发前请校验 checksum，并确认管理集群和工作负载集群都能访问镜像仓库。
 
-在 CAPKK 管理器上设置 `CAPKK_VOLUME_BINARY` 为 executor 所在命名空间中可用的 PVC 名称。executor 会将其挂载到 `/capkk/kubekey/`。将节点模板配置为使用本地离线包（`capkk_offline: true`），并通过 `capkk_offline_images` 补充自定义 kubeadm 镜像引用。组件 chart 依赖需要单独准备，并在禁用外部出网的情况下完成一次完整安装验证。参见[离线安装制品](../installation/offline.md)。
+在 CAPKK 管理器上设置 `CAPKK_VOLUME_BINARY` 为 executor 所在命名空间中可用的 PVC 名称。executor 会将其挂载到 `/capkk/kubekey/`。将节点模板配置为使用本地离线包（`capkk_offline: true`）。组件 chart 依赖需要单独准备，并在禁用外部出网的情况下完成一次完整安装验证。参见[离线安装制品](../installation/offline.md)。
 
 ## 文档
 

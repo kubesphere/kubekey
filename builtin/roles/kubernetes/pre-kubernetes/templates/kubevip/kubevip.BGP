@@ -13,7 +13,7 @@ spec:
     - name: vip_arp
       value: "false"
     - name: vip_interface
-      value: {{ .kube_vip_interface }}
+      value: {{ .kube_vip_interface.stdout | trim }}
 {{- range $k, $v := .kubernetes.control_plane_endpoint.kube_vip.env }}
     - name: {{ $k }}
       value: "{{ $v }}"

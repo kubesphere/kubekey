@@ -29,7 +29,7 @@ The container build targets `linux/amd64` and `linux/arm64`. Confirm image and a
 
 Mirror the pinned manager and executor images, including the image for each architecture. Stage the CAPI, CABPK, KCP, cert-manager, and workload artifacts ahead of time. The host bundle must cover the selected Kubernetes binaries, runtime, OS packages, CNI binaries, component charts and images, and exact image references used by kubeadm. Verify checksums and confirm registry reachability from both clusters before dispatch.
 
-Set `CAPKK_VOLUME_BINARY` on the CAPKK manager to the PVC name available in the executor's namespace. The executor mounts it at `/capkk/kubekey/`. Configure node templates to use the local bundle with `capkk_offline: true` and add any custom kubeadm image references via `capkk_offline_images`. Stage component chart dependencies separately and test a complete install with external egress disabled. See [Offline installation artifacts](../installation/offline.md).
+Set `CAPKK_VOLUME_BINARY` on the CAPKK manager to the PVC name available in the executor's namespace. The executor mounts it at `/capkk/kubekey/`. Configure node templates to use the local bundle with `capkk_offline: true`. Stage component chart dependencies separately and test a complete install with external egress disabled. See [Offline installation artifacts](../installation/offline.md).
 
 ## Guides
 

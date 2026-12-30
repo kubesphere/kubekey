@@ -31,7 +31,7 @@ import (
 // groups, hostvars).
 func kubeVipVariable() map[string]any {
 	return map[string]any{
-		"kube_vip_interface": "eth0",
+		"kube_vip_interface": map[string]any{"stdout": "eth0\n"},
 		"groups": map[string]any{
 			"kube_control_plane": []any{"node1"},
 		},

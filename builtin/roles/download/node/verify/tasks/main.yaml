@@ -38,12 +38,25 @@
     fi
     {{- end }}
     {{- end }}
-    archive='{{ .node_image_archive }}'
+    archive='{{ printf "images/%s/%s/%s.tar" .kubernetes.kube_version .binary_type ((or (has "control-plane" (.kubernetes.roles | default list)) (has "master" (.kubernetes.roles | default list))) | ternary "control-plane" "worker") }}'
     image_digest=$(check_sum "$archive")
     manifest=$(tar -xOf "$archive" manifest.json)
     # Only match exact tags from RepoTags entries in the docker-save manifest.
     tags=$(printf '%s' "$manifest" | tr -d '\n\r' | grep -oE '"RepoTags"[[:space:]]*:[[:space:]]*\[[^]]*\]')
-    {{- range .node_images }}
+    {{- $repo := .kubernetes.image_repository }}
+    {{- $version := .kubernetes.kube_version }}
+    {{- $pause := .kubernetes.sandbox_image }}
+    {{- $images := list (printf "%s/%s:%s" $pause.registry $pause.repository $pause.tag) (printf "%s/kube-proxy:%s" $repo $version) }}
+    {{- if or (has "control-plane" (.kubernetes.roles | default list)) (has "master" (.kubernetes.roles | default list)) }}
+      {{- range list "kube-apiserver" "kube-controller-manager" "kube-scheduler" }}
+        {{- $images = append $images (printf "%s/%s:%s" $repo . $version) }}
+      {{- end }}
+      {{- if .kubernetes.control_plane_endpoint.type | replace "kube_vip" "kube-vip" | eq "kube-vip" }}
+        {{- $vip := .kubernetes.control_plane_endpoint.kube_vip.image }}
+        {{- $images = append $images (printf "%s/%s:%s" $vip.registry $vip.repository $vip.tag) }}
+      {{- end }}
+    {{- end }}
+    {{- range $images | uniq }}
     printf '%s\n' "$tags" | grep -Fq '"{{ . | replace "'" "'\"'\"'" }}"' ||
       { echo 'OfflineArtifactInvalid: missing image {{ . | replace "'" "'\"'\"'" }}' >&2; exit 1; }
     {{- end }}
@@ -60,7 +73,3 @@
     done
     printf '%s\n' "$image_digest"
   register: node_offline_bundle
-
-- name: Node artifacts | Record the verified archive digest
-  set_fact:
-    node_image_digest: '{{ .node_offline_bundle.stdout | splitList "\n" | last | trim }}'

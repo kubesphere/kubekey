@@ -37,10 +37,8 @@ cri:
 
 # A mounted node artifact bundle uses this path. Config.binary_dir can override it.
 capkk_binary_dir: /capkk/kubekey
-# Disable download.fetch or set capkk_offline to use a verified local bundle.
+# Set capkk_offline to use a verified local bundle.
 capkk_offline: false
-# Additional exact image references used by CABPK's kubeadm configuration.
-capkk_offline_images: []
 
 # Cluster component playbooks install charts from this staging directory.
 component_staging_dir: /tmp/kk-components

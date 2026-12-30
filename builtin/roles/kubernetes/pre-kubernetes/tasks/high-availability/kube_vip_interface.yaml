@@ -33,13 +33,9 @@
       }
       END { if (selected != "") print selected }
     '
-  register: kube_vip_discovery
+  register: kube_vip_interface
 
 - name: Kubevip | Ensure matching network interface exists
   assert:
-    that: .kube_vip_discovery.stdout | trim | empty | not
+    that: .kube_vip_interface.stdout | trim | empty | not
     fail_msg: "Kubevip: Unable to find a network interface matching the kube-vip address."
-
-- name: Kubevip | Record the on-link interface
-  set_fact:
-    kube_vip_interface: "{{ .kube_vip_discovery.stdout | trim }}"

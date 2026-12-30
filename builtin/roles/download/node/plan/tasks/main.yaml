@@ -44,23 +44,3 @@
     that: .item.version | regexMatch "^[a-zA-Z0-9][a-zA-Z0-9.+-]*$"
     fail_msg: "InvalidConfiguration: missing or invalid version for {{ .item.artifact }}."
 
-- name: Node artifacts | Set the offline bundle path and expected image references
-  when: .capkk_use_offline
-  set_fact:
-    node_image_archive: >-
-      images/{{ .kubernetes.kube_version }}/{{ .binary_type }}/{{ .capkk_control_plane | ternary "control-plane" "worker" }}.tar
-    node_images: >-
-      {{- $repo := .kubernetes.image_repository -}}
-      {{- $version := .kubernetes.kube_version -}}
-      {{- $pause := .kubernetes.sandbox_image -}}
-      {{- $images := list (printf "%s/%s:%s" $pause.registry $pause.repository $pause.tag) (printf "%s/kube-proxy:%s" $repo $version) -}}
-      {{- if .capkk_control_plane -}}
-        {{- range list "kube-apiserver" "kube-controller-manager" "kube-scheduler" -}}
-          {{- $images = append $images (printf "%s/%s:%s" $repo . $version) -}}
-        {{- end -}}
-        {{- if .kubernetes.control_plane_endpoint.type | replace "kube_vip" "kube-vip" | eq "kube-vip" -}}
-          {{- $vip := .kubernetes.control_plane_endpoint.kube_vip.image -}}
-          {{- $images = append $images (printf "%s/%s:%s" $vip.registry $vip.repository $vip.tag) -}}
-        {{- end -}}
-      {{- end -}}
-      {{- concat $images .capkk_offline_images | uniq | toJson -}}
