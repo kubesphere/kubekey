@@ -483,9 +483,9 @@ func TestCAPKKOfflineBundleVerification(t *testing.T) {
 				"binary_dir": bundle, "binary_type": "arm64",
 				"node_downloads": []map[string]any{{"artifact": "kubeadm", "path": bin}},
 				"kubernetes": map[string]any{
-					"kube_version":      "v1.31.0",
-					"image_repository":  "registry.k8s.io",
-					"sandbox_image":     map[string]any{"registry": "registry.k8s.io", "repository": "pause", "tag": "3.10"},
+					"kube_version":           "v1.31.0",
+					"image_repository":       "registry.k8s.io",
+					"sandbox_image":          map[string]any{"registry": "registry.k8s.io", "repository": "pause", "tag": "3.10"},
 					"control_plane_endpoint": map[string]any{"type": "dns"},
 				},
 			}
