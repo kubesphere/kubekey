@@ -30,7 +30,7 @@ import (
 func TestCAPKKDockerVersionCommandTemplate(t *testing.T) {
 	dockercheck.AssertVersionCommandRendered(
 		t,
-		"../../../builtin/capkk/roles/install/cri/tasks/install_docker.yaml",
-		"Check if docker is installed",
+		"../../../builtin/roles/cri/docker/tasks/main.yaml",
+		"Docker | Check if Docker is installed on the system",
 	)
 }

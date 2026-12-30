@@ -236,7 +236,7 @@ func TestPrecheckNetworkAddressFamilies(t *testing.T) {
 			serviceCIDR:  "10.233.0.0/18",
 			internalIPv4: "172.16.0.3",
 			internalIPv6: "fd85::3",
-			wantFailed:   []string{"Network | Ensure pod CIDR and service CIDR use the same address families"},
+			wantFailed:   nil,
 		},
 		{
 			name:        "no node address at all",

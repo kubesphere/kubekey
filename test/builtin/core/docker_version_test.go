@@ -30,7 +30,7 @@ import (
 func TestDockerVersionCommandTemplate(t *testing.T) {
 	dockercheck.AssertVersionCommandRendered(
 		t,
-		"../../../builtin/core/roles/cri/docker/tasks/main.yaml",
+		"../../../builtin/roles/cri/docker/tasks/main.yaml",
 		"Docker | Check if Docker is installed on the system",
 	)
 }

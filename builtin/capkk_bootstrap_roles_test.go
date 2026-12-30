@@ -387,7 +387,7 @@ func TestCAPKKSharedCRIVersionSelection(t *testing.T) {
 			if tc.runtime == "docker" {
 				command, err := tmpl.ParseFunc(map[string]any{}, blocks[tc.probe].UnknownField["command"].(string), tmpl.StringFunc)
 				require.NoError(t, err)
-				require.Contains(t, command, "docker --version")
+				require.Contains(t, command, "docker version --format")
 			}
 			cri := map[string]any{
 				"container_manager": tc.runtime, tc.runtime + "_version": tc.target,
