@@ -24,5 +24,5 @@
   command: |
     set -e
     staging_dir='{{ .component_staging_dir | default "/etc/kubernetes/storageclass" | replace "'" "'\"'\"'" }}'
-    HELM_DRIVER=configmap helm{{- with .component_kubeconfig }} --kubeconfig '{{ . | replace "'" "'\"'\"'" }}'{{ end }} upgrade --install nfs-subdir-external-provisioner "$staging_dir"/nfs-subdir-external-provisioner-{{ .storage_class.nfs_provisioner_version }}.tgz --namespace kube-system \
+    HELM_DRIVER=configmap helm upgrade --install nfs-subdir-external-provisioner "$staging_dir"/nfs-subdir-external-provisioner-{{ .storage_class.nfs_provisioner_version }}.tgz --namespace kube-system \
       -f "$staging_dir"/nfs-default-values.yaml {{ if .storage_class.nfs.values | empty | not }}-f "$staging_dir"/nfs-custom-values.yaml{{ end }}

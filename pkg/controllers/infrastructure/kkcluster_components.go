@@ -455,16 +455,14 @@ func componentPlaybook(kk *capkkinfrav1beta1.KKCluster, component string, op cap
 	}
 	runtimeCfg := _const.LoadCAPKKRuntimeConfig()
 	values["component_name"] = component
-	values["operation_id"] = op.OperationID
-	values["component_digest"] = op.InputDigest
-	values["component_kubeconfig"] = path.Join(runtimeCfg.KubeconfigPath, componentKubeconfigKey)
 	values[_const.Workdir] = runtimeCfg.WorkDir
-	values["binary_dir"], values["capkk_binary_dir"] = runtimeCfg.BinaryDir, runtimeCfg.BinaryDir
+	values["binary_dir"] = runtimeCfg.BinaryDir
 	cfgData, err := json.Marshal(values)
 	if err != nil {
 		return nil, err
 	}
 	name := op.PlaybookName
+	kubeconfigDir := path.Dir(runtimeCfg.KubeconfigPath)
 	pb := &kkcorev1.Playbook{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: kk.Namespace,
 			OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(kk, capkkinfrav1beta1.SchemeGroupVersion.WithKind("KKCluster"))}},
@@ -474,9 +472,9 @@ func componentPlaybook(kk *capkkinfrav1beta1.KKCluster, component string, op cap
 			Config:             kkcorev1.Config{Spec: runtime.RawExtension{Raw: cfgData}},
 			ServiceAccountName: name,
 			Volumes: []corev1.Volume{{Name: "workload-kubeconfig", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{
-				SecretName: name, Items: []corev1.KeyToPath{{Key: componentKubeconfigKey, Path: componentKubeconfigKey}}, DefaultMode: ptr.To[int32](0400),
+				SecretName: name, Items: []corev1.KeyToPath{{Key: componentKubeconfigKey, Path: path.Base(runtimeCfg.KubeconfigPath)}}, DefaultMode: ptr.To[int32](0400),
 			}}}},
-			VolumeMounts: []corev1.VolumeMount{{Name: "workload-kubeconfig", MountPath: runtimeCfg.KubeconfigPath, ReadOnly: true}},
+			VolumeMounts: []corev1.VolumeMount{{Name: "workload-kubeconfig", MountPath: kubeconfigDir, ReadOnly: true}},
 		},
 	}
 	for _, mount := range []struct{ name, path, claim string }{
@@ -1175,20 +1173,16 @@ func (r *KKClusterReconciler) observeComponent(ctx context.Context, scope *clust
 }
 
 func verifiedComponentResult(pb *kkcorev1.Playbook, op *capkkinfrav1beta1.ComponentOperationStatus) bool {
-	meta, err := capkkinfrav1beta1.GetPlaybookCAPKKMetadata(pb)
 	identity := strings.Split(op.OperationID, "/")
-	if err != nil || meta == nil || len(identity) != 3 || identity[0] != pb.Name || identity[1] == "" {
+	if len(identity) != 3 || identity[0] != pb.Name || identity[1] == "" {
 		return false
 	}
 	var res struct {
-		OperationID string `json:"operationID"`
-		Component   string `json:"component"`
-		Version     string `json:"version"`
-		Digest      string `json:"digest"`
-		Verified    bool   `json:"verified"`
+		Version  string `json:"version"`
+		Verified bool   `json:"verified"`
 	}
 	return json.Unmarshal(pb.Status.Result.Raw, &res) == nil && res.Verified && pb.Status.Statistics.Failed == 0 &&
-		res.OperationID == op.OperationID && res.Component == meta.Action && res.Digest == op.InputDigest && res.Version == identity[1]
+		res.Version == identity[1]
 }
 
 func (r *KKClusterReconciler) checkComponentOwner(ctx context.Context, scope *clusterScope, name string, op capkkinfrav1beta1.ComponentOperationStatus) error {

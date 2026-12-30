@@ -12,7 +12,7 @@
 | `binaryDir` | `/capkk/kubekey/` |
 | `workDir` | `/kubekey/` |
 | `cloudConfigPath` | `/capkk/cloud/cloud-config` |
-| `kubeconfigPath` | `/capkk/cloud/kubeconfig` |
+| `kubeconfigPath` | `/root/.kube/config` |
 | `defaultsDir` | `/etc/capkk/defaults` |
 
 请设置绝对路径，并在所有使用该路径的位置准备好所引用的文件或卷。凭据应保存在 Secret 中。executor 镜像、拉取策略和日志详细级别可通过 chart 的 `executor` values 配置；也可通过发布生成器的 `KK_EXECUTOR_IMG`、`TAG`、`EXECUTOR_IMAGE_PULLPOLICY` 和 `EXECUTOR_VERBOSE` Make 变量配置。

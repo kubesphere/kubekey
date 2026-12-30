@@ -119,8 +119,8 @@ const ( // === From CAPKK base on GetCAPKKProject() ===
 	CAPKKBinarydir = "/capkk/kubekey/"
 	// CAPKKCloudConfigPath is the cloud-config path.
 	CAPKKCloudConfigPath = "/capkk/cloud/cloud-config"
-	// CAPKKCloudKubeConfigPath is the cloud-config path.
-	CAPKKCloudKubeConfigPath = "/capkk/cloud/kubeconfig"
+	// CAPKKComponentKubeconfigPath is the default kubeconfig file for CAPKK component playbooks.
+	CAPKKComponentKubeconfigPath = "/root/.kube/config"
 	// CAPKKSSHSecretMountDir is the root directory for read-only SSH Secret mounts.
 	CAPKKSSHSecretMountDir = "/capkk/ssh"
 	// CAPKKLegacySSHDir is the legacy file-based SSH credential directory.

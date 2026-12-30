@@ -796,7 +796,7 @@ func machineAttemptInputs(ctx context.Context, reader client.Reader, s *machineS
 					"kube_vip": map[string]any{"address": info.VIPAddress}}},
 		}
 	}
-	in.config["binary_dir"], in.config["capkk_binary_dir"] = cfg.BinaryDir, cfg.BinaryDir
+	in.config["binary_dir"] = cfg.BinaryDir
 	cfgDigest, err := converter.ComputeComponentConfigDigest(string(action), "", in.config)
 	if err != nil {
 		return nil, err

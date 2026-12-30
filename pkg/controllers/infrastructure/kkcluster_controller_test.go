@@ -336,7 +336,7 @@ func TestKKClusterComponentsScopedAccessAndUpdates(t *testing.T) {
 		meta := testPlaybookMetadata(pb)
 		version := strings.Split(meta.OperationID, "/")[1]
 		raw, err := json.Marshal(map[string]any{
-			"operationID": meta.OperationID, "component": meta.Action, "version": version, "digest": meta.InputDigest, "verified": true,
+			"version": version, "verified": true,
 		})
 		require.NoError(t, err)
 		pb.Status.Phase = kkcorev1.PlaybookPhaseSucceeded

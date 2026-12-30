@@ -28,7 +28,6 @@
 
     - name: Set node role inputs for the shared checks and installers
       set_fact:
-        binary_dir: '{{ .capkk_binary_dir }}'
         capkk_node_bootstrap: true
         kubernetes:
           kubelet:
@@ -144,7 +143,7 @@
       when: and (or (has "control-plane" (.kubernetes.roles | default list)) (has "master" (.kubernetes.roles | default list))) (.kubernetes.control_plane_endpoint.type | replace "kube_vip" "kube-vip" | eq "kube-vip")
     - download/node/plan
     - role: download/node/verify
-      when: .capkk_offline
+      when: not .download.fetch
 
 - name: Prepare the bound host and apply CABPK
   hosts: ['{{ .node_name }}']
@@ -154,16 +153,16 @@
       node_only: true
   roles:
     - role: download/node
-      when: not .capkk_offline
+      when: .download.fetch
     - native/init
     - native/network
     - role: native/repository
-      when: not .capkk_offline
+      when: .download.fetch
     - role: native/ntp
-      when: and (not .capkk_offline) .native.ntp.enabled
+      when: and .download.fetch .native.ntp.enabled
     - cri
     - role: download/node/import
-      when: .capkk_offline
+      when: not .download.fetch
     - kubernetes/pre-kubernetes/binaries
     - kubernetes/pre-kubernetes/kubelet
     - role: kubernetes/pre-kubernetes/kube-vip

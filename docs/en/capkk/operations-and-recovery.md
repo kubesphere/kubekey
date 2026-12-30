@@ -12,7 +12,7 @@ Both managers mount `capkk-config` at `/etc/capkk/config` and read `config.yaml`
 | `binaryDir` | `/capkk/kubekey/` |
 | `workDir` | `/kubekey/` |
 | `cloudConfigPath` | `/capkk/cloud/cloud-config` |
-| `kubeconfigPath` | `/capkk/cloud/kubeconfig` |
+| `kubeconfigPath` | `/root/.kube/config` |
 | `defaultsDir` | `/etc/capkk/defaults` |
 
 Set an absolute path and provision the referenced files or volumes wherever the path is used. Keep credentials in Secrets. Configure the executor image, pull policy, and verbosity through the chart's `executor` values or the release generator's `KK_EXECUTOR_IMG`, `TAG`, `EXECUTOR_IMAGE_PULLPOLICY`, and `EXECUTOR_VERBOSE` Make variables.

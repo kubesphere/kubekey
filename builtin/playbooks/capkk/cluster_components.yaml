@@ -3,30 +3,20 @@
   hosts: [localhost]
   gather_facts: false
   pre_tasks:
-    - name: CAPKK component | Check operation identity and component name
+    - name: CAPKK component | Check component name
       assert:
-        that:
-          - has (.component_name | default "") (list "cni" "storage_class")
-          - not (empty .operation_id)
-          - not (empty .component_digest)
-        fail_msg: CAPKK requires component_name (cni or storage_class), operation_id and component_digest.
-
-    - name: CAPKK component | Check the dedicated workload kubeconfig path
-      assert:
-        that:
-          - isAbs (.component_kubeconfig | default "")
-          - fileExists .component_kubeconfig
-        fail_msg: CAPKK component_kubeconfig must be an absolute path to an existing workload kubeconfig file.
+        that: has (.component_name | default "") (list "cni" "storage_class")
+        fail_msg: CAPKK requires component_name (cni or storage_class).
 
     - name: CAPKK component | Validate the workload kubeconfig
       command: |
         set -e
-        kubeconfig='{{ .component_kubeconfig | replace "'" "'\"'\"'" }}'
+        kubeconfig="$(eval echo ~)/.kube/config"
         if [ ! -f "$kubeconfig" ] || [ ! -r "$kubeconfig" ] || [ ! -s "$kubeconfig" ]; then
-          printf 'component_kubeconfig must be a readable, non-empty file\n' >&2
+          printf 'workload kubeconfig must be a readable, non-empty file\n' >&2
           exit 1
         fi
-        kubectl --kubeconfig "$kubeconfig" config view --minify -o json >/dev/null
+        kubectl config view --minify -o json >/dev/null
   roles:
     - defaults/vars-only
 
@@ -93,8 +83,5 @@
   post_tasks:
     - name: CAPKK component | Report the deployed component
       result: |
-        operationID: {{ .operation_id | toJson }}
-        component: {{ .component_name | toJson }}
         version: {{ .selected_component_version | toJson }}
-        digest: {{ .component_digest | toJson }}
         verified: true

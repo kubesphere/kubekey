@@ -33,7 +33,7 @@ func LoadCAPKKRuntimeConfig() CAPKKRuntimeConfig {
 	cfg.BinaryDir = cmp.Or(cfg.BinaryDir, Getenv(capkkBinaryDir), capkkBinaryDir.def)
 	cfg.WorkDir = cmp.Or(cfg.WorkDir, Getenv(capkkWorkDir), capkkWorkDir.def)
 	cfg.CloudConfigPath = cmp.Or(cfg.CloudConfigPath, Getenv(capkkCloudConfigPath), capkkCloudConfigPath.def)
-	cfg.KubeconfigPath = cmp.Or(cfg.KubeconfigPath, Getenv(capkkKubeconfigPath), Getenv(CAPKKWorkclusterKubeconfig), CAPKKCloudKubeConfigPath)
+	cfg.KubeconfigPath = cmp.Or(cfg.KubeconfigPath, Getenv(capkkKubeconfigPath), Getenv(CAPKKWorkclusterKubeconfig), CAPKKComponentKubeconfigPath)
 	cfg.DefaultsDir = cmp.Or(cfg.DefaultsDir, Getenv(capkkDefaultsDir), capkkDefaultsDir.def)
 	cfg.ExecutorImage = cmp.Or(cfg.ExecutorImage, Getenv(ExecutorImage), ExecutorImage.def)
 	cfg.ExecutorImagePullPolicy = cmp.Or(cfg.ExecutorImagePullPolicy, Getenv(ExecutorImagePullPolicy), ExecutorImagePullPolicy.def)

@@ -239,14 +239,14 @@ func TestCAPKKClusterComponents(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(bin, "sudo"), []byte("#!/bin/sh\nshift\nexec \"$@\"\n"), 0o700))
 	for _, tool := range []string{"helm", "kubectl"} {
 		require.NoError(t, os.WriteFile(filepath.Join(bin, tool), []byte(`#!/bin/sh
-[ "$1" = "--kubeconfig" ] && [ "$2" = "$KK_WORKLOAD_CONFIG" ] || exit 1
-if [ "$3 $4 $5" = 'apply -f -' ]; then
+[ "$KUBECONFIG" = "$KK_WORKLOAD_CONFIG" ] || exit 1
+if [ "$1 $2 $3" = 'apply -f -' ]; then
   IFS= read -r manifest && [ "$manifest" = 'kind: Namespace' ] || exit 1
 fi
-printf '%s %s\n' "${0##*/}" "$3" >> "$KK_COMPONENT_LOG"
-case "$3" in
+printf '%s %s\n' "${0##*/}" "$1" >> "$KK_COMPONENT_LOG"
+case "$1" in
   create)
-    [ "$4 $5 $6 $7 $8" = 'ns kube-flannel --dry-run=client -o yaml' ] || exit 1
+    [ "$2 $3 $4 $5 $6" = 'ns kube-flannel --dry-run=client -o yaml' ] || exit 1
     printf 'kind: Namespace\n'
     ;;
   config) [ ! -e "$KK_COMPONENT_STAGE" ] || exit 1 ;;
@@ -257,7 +257,6 @@ esac
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("SHELL", "/bin/sh")
-	t.Setenv("KUBECONFIG", "/management-kubeconfig")
 
 	for _, tc := range []struct {
 		name, role, component, archive, version, values string
@@ -294,9 +293,10 @@ esac
 			if tc.component == "cni" {
 				cniType = tc.name
 			}
+			t.Setenv("KUBECONFIG", kubeconfig)
 			cfg := map[string]any{
-				"work_dir": dir, "binary_dir": binaries, "operation_id": "component-1", "component_digest": "sha256:component",
-				"component_name": tc.component, "component_provider": tc.name, "component_kubeconfig": kubeconfig, "component_staging_dir": stage,
+				"work_dir": dir, "binary_dir": binaries,
+				"component_name": tc.component, "component_provider": tc.name, "component_staging_dir": stage,
 				"kubernetes": map[string]any{"kube_version": "v1.37.0"},
 				"image_registry": map[string]any{
 					"dockerio_registry": "registry.example/docker", "quayio_registry": "registry.example/quay",
@@ -315,7 +315,7 @@ esac
 			client, playbook := newCleanupComponentAttempt(t, entry, "localhost", cfg)
 			err := executor.NewPlaybookExecutor(t.Context(), client, playbook, io.Discard).Exec(t.Context())
 			require.Error(t, err)
-			require.Contains(t, playbook.Status.FailureMessage, "existing workload kubeconfig")
+			require.Contains(t, playbook.Status.FailureMessage, "workload kubeconfig must be a readable, non-empty file")
 			require.NoDirExists(t, stage)
 			require.NoFileExists(t, log)
 
@@ -327,8 +327,7 @@ esac
 			var result map[string]any
 			require.NoError(t, json.Unmarshal(playbook.Status.Result.Raw, &result))
 			require.Equal(t, map[string]any{
-				"operationID": "component-1", "component": tc.component, "version": tc.version,
-				"digest": "sha256:component", "verified": true,
+				"version": tc.version, "verified": true,
 			}, result)
 			commands, err := os.ReadFile(log)
 			require.NoError(t, err)
@@ -338,7 +337,6 @@ esac
 			role, ok := cliRoles[tc.role]
 			require.True(t, ok, tc.role)
 			cliVars := maps.Clone(cfg)
-			delete(cliVars, "component_kubeconfig")
 			delete(cliVars, "component_staging_dir")
 			cliStagingDir := "/etc/kubernetes/" + strings.SplitN(tc.role, "/", 2)[0]
 			var cliValues []byte
