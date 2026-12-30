@@ -8,7 +8,7 @@ data:
     binaryDir: /capkk/kubekey/
     workDir: /kubekey/
     cloudConfigPath: /capkk/cloud/cloud-config
-    kubeconfigPath: /capkk/cloud/kubeconfig
+    kubeconfigPath: /root/.kube/config
     defaultsDir: /etc/capkk/defaults
 ---
 apiVersion: v1

@@ -238,7 +238,8 @@ func (p *clusterScope) getVolumeMounts(_ context.Context, forOperation ...execut
 		}
 	case _const.CAPKKPlaybookClusterComponents:
 		if m.kubeconfig != p.Name+"-kubeconfig" {
-			addSecret("kubeconfig", cfg.KubeconfigPath, m.kubeconfig, nil)
+			addSecret("kubeconfig", path.Dir(cfg.KubeconfigPath), m.kubeconfig,
+				[]corev1.KeyToPath{{Key: componentKubeconfigKey, Path: path.Base(cfg.KubeconfigPath)}})
 		}
 	}
 

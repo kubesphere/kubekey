@@ -69,7 +69,7 @@ func TestLoadCAPKKRuntimeConfigDefaults(t *testing.T) {
 	}
 	require.Equal(t, CAPKKRuntimeConfig{
 		ProjectDir: CAPKKProjectdir, BinaryDir: CAPKKBinarydir, WorkDir: CAPKKWorkdir,
-		CloudConfigPath: CAPKKCloudConfigPath, KubeconfigPath: CAPKKCloudKubeConfigPath, DefaultsDir: "/etc/capkk/defaults",
+		CloudConfigPath: CAPKKCloudConfigPath, KubeconfigPath: CAPKKComponentKubeconfigPath, DefaultsDir: "/etc/capkk/defaults",
 		ExecutorImage: "docker.io/kubesphere/executor:latest", ExecutorImagePullPolicy: "IfNotPresent", ExecutorVerbose: "0",
 	}, LoadCAPKKRuntimeConfig())
 }

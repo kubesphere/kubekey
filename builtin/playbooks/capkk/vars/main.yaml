@@ -35,8 +35,6 @@ cri:
   # support: containerd,docker
   container_manager: docker
 
-# A mounted node artifact bundle uses this path. Config.binary_dir can override it.
-capkk_binary_dir: /capkk/kubekey
 # Set capkk_offline to use a verified local bundle.
 capkk_offline: false
 

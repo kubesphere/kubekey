@@ -28,7 +28,6 @@
 
     - name: Set node role inputs for the shared checks and installers
       set_fact:
-        binary_dir: '{{ .capkk_binary_dir }}'
         capkk_node_bootstrap: true
         kubernetes:
           kubelet:

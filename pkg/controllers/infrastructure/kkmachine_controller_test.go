@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -702,7 +703,7 @@ func TestManagedMountsByOperation(t *testing.T) {
 					mounted = append(mounted, v.Secret.SecretName)
 					require.Contains(t, mounts, corev1.VolumeMount{
 						Name: v.Name, ReadOnly: true, MountPath: map[string]string{
-							"ssh": converter.CAPKKHostSecretMountDir(ssh.Name), "kubeconfig": _const.LoadCAPKKRuntimeConfig().KubeconfigPath,
+							"ssh": converter.CAPKKHostSecretMountDir(ssh.Name), "kubeconfig": path.Dir(_const.LoadCAPKKRuntimeConfig().KubeconfigPath),
 							"cloud-config": _const.CAPKKCloudConfigPath,
 						}[v.Name],
 					})

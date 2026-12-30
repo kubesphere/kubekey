@@ -44,7 +44,7 @@ capkkConfig:
   binaryDir: /capkk/kubekey/
   workDir: /kubekey/
   cloudConfigPath: /capkk/cloud/cloud-config
-  kubeconfigPath: /capkk/cloud/kubeconfig
+  kubeconfigPath: /root/.kube/config
   defaultsDir: /etc/capkk/defaults
 
 # Map of filenames (v<major>.<minor>.yaml or defaults.yaml) to complete KubeKey Config YAML.
