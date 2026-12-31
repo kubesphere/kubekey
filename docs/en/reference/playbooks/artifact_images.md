@@ -2,19 +2,42 @@
 
 `artifact_images.yaml` is used to pull container images required by the cluster and push them to a private image registry. It is commonly used for image preparation in offline environments.
 
-## Execution Flow
+## Architecture
 
-1. **Global Initialization**
-   - Execute the `native/root` role on all nodes.
+```mermaid
+flowchart TB
+  subgraph P1["Play 1 · all"]
+    direction LR
+    R1["native/root"]
+  end
+  subgraph P2["Play 2 · localhost"]
+    direction LR
+    R2["defaults/cli"]
+  end
+  subgraph P3["Play 3 · localhost"]
+    direction LR
+    R3["download"] --> R4["image-registry/pull"] --> R5["image-registry/push"]
+  end
+  P1 --> P2 --> P3
+```
 
-2. **Load Default Variables**
-   - Load the `defaults` role on `localhost`.
+## Playbook and Role Functions
 
-3. **Image Download and Push**
-   - Execute in sequence on `localhost`:
-     - `download`: Download required resources.
-     - `image-registry/pull` (with the `pull` tag): Pull container images locally.
-     - `image-registry/push` (with the `push` tag): Push pulled images to the configured private image registry.
+### Play Sequence
+
+| # | Target Hosts | Roles / Actions | Function and Conditions |
+|---|---|---|---|
+| 1 | all | `native/root` | Prepares sudo secure path |
+| 2 | localhost | `defaults/cli` | Loads defaults and image manifest |
+| 3 | localhost | `download` → `image-registry/pull` → `image-registry/push` | Downloads resources, pulls images with tag `pull`, and pushes them to the registry configured by `image_registry` with tag `push` |
+
+### Role Responsibilities
+
+| Role | Function |
+|---|---|
+| `native/root` / `defaults/cli` / `download` | Base environment, defaults, and resource download |
+| `image-registry/pull` | Pulls required container images |
+| `image-registry/push` | Ensures target Harbor projects exist and pushes the image package |
 
 ## Notes
 

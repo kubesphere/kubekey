@@ -1,7 +1,5 @@
 # 注入 Playbook（inject_playbooks.yaml）
 
-![architecture](../../../images/architecture.png)
-
 `inject_playbooks.yaml` 是一个**注入用示例 playbook（模板）**，默认是空操作，
 用于在不改动内置 playbook 与 role 代码的前提下，在默认参数加载完成后覆盖 / 修改参数。
 KubeKey 不内置该文件，需要你在自己的项目（或本地 playbook 目录）中创建。
@@ -15,6 +13,46 @@ spec:
     - order: 1.5                        # 插在第 1、2 个原始 play 之间
       path: hook/inject_playbooks.yaml # 在本地项目中创建的注入 playbook（相对项目根）
 ```
+
+## 架构图
+
+```mermaid
+flowchart LR
+  subgraph ORIG["原始 playbook（内置）"]
+    direction LR
+    P1["Play 1<br/>native/root"]
+    P2["Play 2<br/>hook/pre_install.yaml"]
+    P3["Play 3<br/>defaults/cli → precheck"]
+  end
+  INJ["注入 playbook<br/>order: 1.5<br/>inject_playbooks.yaml"]
+  subgraph ACT["可用动作"]
+    direction LR
+    A1["set_fact<br/>单主机变量"]
+    A2["add_hostvars<br/>多主机变量"]
+    A3["debug<br/>打印变量"]
+  end
+  P1 --> INJ --> P2 --> P3
+  INJ -.-> ACT
+```
+
+![architecture](../../../images/architecture.png)
+
+## Playbook 与 Role 功能
+
+### Play 编排
+
+| 顺序 | 目标主机 | Roles / 动作 | 功能与触发条件 |
+|---|---|---|---|
+| 1 | all | `set_fact` | 针对当前 play 主机覆盖运行时变量（如 `.kubernetes.version`） |
+| 2 | 指定 hosts | `add_hostvars` | 批量给多台主机写入/覆盖变量 |
+| 3 | all | `debug` | 打印变量值，验证注入是否生效 |
+
+### Role 职责
+
+| Role | 功能 |
+|---|---|
+| 注入点 | 通过 `spec.playbooks[].order` 定位；`order: 1.5` 表示插在第 1、2 个原始 play 之间 |
+| 作用范围 | 仅在本次 playbook 运行期间有效，不写回 config 文件；持久化定制应写在 config spec 中 |
 
 ## 你能做什么
 

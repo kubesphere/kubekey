@@ -2,28 +2,55 @@
 
 `delete_cluster.yaml` is used to uninstall the entire Kubernetes cluster and its related components, supporting selective resource cleanup based on configuration.
 
-## Execution Flow
+## Architecture
 
-1. **Global Initialization**
-   - Execute the `native/root` role on all nodes.
-   - Load the `defaults` role on all nodes.
+```mermaid
+flowchart TB
+  subgraph P1["Play 1 · all"]
+    direction LR
+    R1["native/root"]
+  end
+  subgraph P2["Play 2 · all"]
+    direction LR
+    R2["defaults/cli"]
+  end
+  subgraph P3["Play 3 · k8s_cluster"]
+    direction LR
+    R3["uninstall/kubernetes"] --> R4["uninstall/cri"] --> R5["uninstall/storage"] --> R6["Clean local DNS"]
+  end
+  subgraph P4["Play 4 · etcd · external"]
+    direction LR
+    R7["etcd/scaling_down"]
+  end
+  subgraph P5["Play 5 · image_registry"]
+    direction LR
+    R8["uninstall/image-registry"]
+  end
+  P1 --> P2 --> P3 --> P4 --> P5
+```
 
-2. **Uninstall Kubernetes and Container Runtime**
-   - For nodes in the `k8s_cluster` group, execute:
-     - `uninstall/kubernetes`: Uninstall Kubernetes components.
-     - `uninstall/cri`: Uninstall the container runtime (triggered only when `delete.cri` is `true` and the current node does not belong to the `image_registry` group).
+## Playbook and Role Functions
 
-3. **Clean Local DNS Configuration**
-   - Clean up locally-written DNS (hosts) marker segments on nodes to be uninstalled.
-   - Triggered only when `delete.dns` is `true`.
+### Play Sequence
 
-4. **Uninstall etcd (external mode only)**
-   - Execute `etcd/scaling_down` for nodes in the `etcd` group.
-   - Triggered only when `delete.etcd` is `true` and `etcd.deployment_type` is `external`.
+| # | Target Hosts | Roles / Actions | Function and Conditions |
+|---|---|---|---|
+| 1 | all | `native/root` | Prepares sudo secure path |
+| 2 | all | `defaults/cli` | Loads defaults and service state |
+| 3 | `k8s_cluster` | `uninstall/kubernetes` → `uninstall/cri` → `uninstall/storage` → post_tasks | Resets kubeadm state; uninstalls CRI when `delete.cri=true` and node is not in `image_registry`; cleans storage when `delete.data=true`; removes hosts markers when `delete.dns=true` |
+| 4 | etcd | `etcd/scaling_down` | Only when `delete.etcd=true` and `etcd.deployment_type=external` |
+| 5 | `image_registry` | `uninstall/image-registry` | Only when `delete.image_registry=true` |
 
-5. **Uninstall Image Registry**
-   - Execute `uninstall/image-registry` for nodes in the `image_registry` group.
-   - Triggered only when `delete.image_registry` is `true`.
+### Role Responsibilities
+
+| Role | Function |
+|---|---|
+| `native/root` / `defaults/cli` | Base environment and defaults |
+| `uninstall/kubernetes` | `kubeadm reset`, removes renewal timer, kubeconfig, and KubeKey directories |
+| `uninstall/cri` | Uninstalls containerd / Docker and crictl according to the configured runtime |
+| `uninstall/storage` | Cleans storage disks and data when `delete.data=true` |
+| `etcd/scaling_down` | Stops and removes external etcd members |
+| `uninstall/image-registry` | Stops and cleans Harbor / docker-registry / Keepalived / Compose |
 
 ## Notes
 

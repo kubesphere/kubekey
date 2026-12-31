@@ -2,18 +2,42 @@
 
 `artifact_export.yaml` is used to export a complete offline installation package (artifact) for deploying clusters in air-gapped environments.
 
-## Execution Flow
+## Architecture
 
-1. **Global Initialization**
-   - Execute the `native/root` role on all nodes (with the `package` tag).
+```mermaid
+flowchart TB
+  subgraph P1["Play 1 · all · package"]
+    direction LR
+    R1["native/root"]
+  end
+  subgraph P2["Play 2 · all"]
+    direction LR
+    R2["defaults/cli"]
+  end
+  subgraph P3["Play 3 · localhost · package"]
+    direction LR
+    R3["download"] --> R4["download/package"]
+  end
+  P1 --> P2 --> P3
+```
 
-2. **Load Default Variables**
-   - Load the `defaults` role on all nodes.
+## Playbook and Role Functions
 
-3. **Download and Package**
-   - Execute on `localhost`:
-     - `download` (with the `package` tag): Download binary files, images, and other resources.
-     - `download/package` (with the `package` tag): Package downloaded resources into an offline installation package.
+### Play Sequence
+
+| # | Target Hosts | Roles / Actions | Function and Conditions |
+|---|---|---|---|
+| 1 | all | `native/root` | Tagged `package`; prepares sudo environment |
+| 2 | all | `defaults/cli` | Loads download manifest and defaults for the target version |
+| 3 | localhost | `download` → `download/package` | Both tagged `package`: downloads binaries/images and verifies Helm before exporting the artifact |
+
+### Role Responsibilities
+
+| Role | Function |
+|---|---|
+| `native/root` / `defaults/cli` | Base environment and defaults |
+| `download` | Resolves download URLs by architecture and version, downloads binaries and images |
+| `download/package` | Resets artifact directory, copies binaries/images, and exports the artifact |
 
 ## Notes
 

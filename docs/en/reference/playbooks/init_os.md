@@ -2,21 +2,48 @@
 
 `init_os.yaml` is used to initialize the operating system environment of cluster nodes, including system configuration, package installation, and certificate preparation. It is suitable for node preparation before cluster installation.
 
-## Execution Flow
+## Architecture
 
-1. **Global Initialization**
-   - Execute the `native/root` role on all nodes.
+```mermaid
+flowchart TB
+  subgraph P1["Play 1 · all"]
+    direction LR
+    R1["native/root"]
+  end
+  subgraph P2["Play 2 · all"]
+    direction LR
+    R2["defaults/cli"]
+  end
+  subgraph P3["Play 3 · localhost"]
+    direction LR
+    R3["certs/init"] --> R4["download"]
+  end
+  subgraph P4["Play 4 · etcd / k8s_cluster / image_registry / nfs"]
+    direction LR
+    R5["native"]
+  end
+  P1 --> P2 --> P3 --> P4
+```
 
-2. **Load Default Variables**
-   - Load the `defaults` role on all nodes.
+## Playbook and Role Functions
 
-3. **Certificate and Resource Preparation**
-   - Execute on `localhost`:
-     - `certs/init`: Initialize and generate certificates required by the cluster.
-     - `download`: Download software packages such as Kubernetes and container runtime.
+### Play Sequence
 
-4. **Node System Initialization**
-   - Execute the `native` role for nodes in the `etcd`, `k8s_cluster`, `image_registry`, and `nfs` groups to install necessary system packages and complete basic environment configuration.
+| # | Target Hosts | Roles / Actions | Function and Conditions |
+|---|---|---|---|
+| 1 | all | `native/root` | Prepares sudo secure path |
+| 2 | all | `defaults/cli` | Loads version defaults and probes service state |
+| 3 | localhost | `certs/init` → `download` | Generates certificates and downloads binaries and images |
+| 4 | etcd / k8s_cluster / image_registry / nfs | `native` | Initializes multipath, disks, repositories, NFS, NTP, network, hostname, and local DNS |
+
+### Role Responsibilities
+
+| Role | Function |
+|---|---|
+| `native/root` / `defaults/cli` | Base environment and defaults |
+| `certs/init` | Generates root CA and Kubernetes / etcd / registry certificates |
+| `download` | Downloads and verifies required binaries and images |
+| `native` | OS initialization aggregate dispatching 8 sub-roles; see [create_cluster.md](create_cluster.md) |
 
 ## Notes
 
