@@ -38,8 +38,8 @@
     # Download tools file
     - include_tasks: tools.yaml
 
-- name: Artifact | Set ownership of working directory to sudo user
+- name: Artifact | Set ownership of working and binary directories to sudo user
   tags: ["always"]
   ignore_errors: true
   command: |
-    chown -R ${SUDO_UID}:${SUDO_GID} {{ .work_dir }}
+    chown -R ${SUDO_UID}:${SUDO_GID} {{ .work_dir }} {{ .binary_dir }}
