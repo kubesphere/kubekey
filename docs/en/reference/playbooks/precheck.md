@@ -2,21 +2,54 @@
 
 `precheck.yaml` is used to perform environment and condition checks on nodes before cluster installation or expansion, ensuring that requirements for the operating system, Kubernetes, network, etcd, container runtime, and storage are met.
 
-## Execution Flow
+## Architecture
 
-1. **Global Initialization**
-   - Execute the `native/root` role on all nodes (tag: `always`).
+```mermaid
+flowchart TB
+  subgraph P1["Play 1 · all · always"]
+    direction LR
+    R1["native/root"]
+  end
+  subgraph P2["Play 2 · all · always"]
+    direction LR
+    R2["defaults/cli"] --> R3["precheck"]
+  end
+  subgraph META["precheck sub-roles (by host and tag)"]
+    direction LR
+    C1["inventory / image-registry/network / artifact<br/>localhost"]
+    C2["os / network<br/>non-localhost · tag: os,network"]
+    C3["kubernetes / etcd / nfs<br/>by group · tag: kubernetes,etcd,nfs"]
+    C4["cri / cni / storageclass / storage<br/>tag: cri,cni,storageclass,storage"]
+  end
+  P1 --> P2 --> R3 --> META
+```
 
-2. **Load Default Variables and Checks**
-   - Load the `defaults` role on all nodes (tag: `always`).
-   - Execute the `precheck` role to complete the following sub-item checks:
-     - **OS check**: hostname compliance, supported distributions, system architecture, memory, kernel version, and whether the CPU provides the x86-64-v2 microarchitecture level that Calico requires.
-     - **Kubernetes check**: IP address configuration, KubeVIP validity, Kubernetes version compatibility, installed Kubernetes version match.
-     - **Network check**: network interfaces, CIDR format, dual-stack support, network plugin validity, available address space.
-     - **etcd check**: deployment type validation, disk IO performance, installed etcd detection.
-     - **Container runtime check**: container manager support, containerd minimum version, containerd v2 compatibility with the node glibc and kernel (nodes with glibc older than 2.35 must set `cri.containerd.static_binary=true`).
-     - **NFS check**: NFS server node uniqueness.
-     - **Image registry check**: whether required software (Docker, Docker Compose) is configured.
+## Playbook and Role Functions
+
+### Play Sequence
+
+| # | Target Hosts | Roles / Actions | Function and Conditions |
+|---|---|---|---|
+| 1 | all | `native/root` | Tag `always`; sudo secure path, unaffected by tag filtering |
+| 2 | all | `defaults/cli` → `precheck` | Tag `always` loads defaults; `precheck` dispatches 12 sub-roles via `precheck/meta/main.yaml` |
+
+### Role Responsibilities
+
+| Role | Function |
+|---|---|
+| `defaults/cli` | Loads defaults, architecture, and service status used by the checks |
+| `precheck/inventory` | localhost: non-empty k8s/etcd groups and odd etcd member count |
+| `precheck/image-registry/network` | localhost: registry certificates and authentication settings |
+| `precheck/artifact` | localhost · tag `artifact`: artifact extension and MD5 checksum |
+| `precheck/os` | non-localhost · tag `os`: hostname, OS release, architecture, memory, kernel, cgroup v2, CPU microarchitecture, sysctl, ulimit |
+| `precheck/network` | non-localhost · tag `network`: IP/interfaces, dual-stack CIDR, address family, CNI validity, Pod address space |
+| `precheck/kubernetes` | k8s_cluster · tag `kubernetes`: kube-vip, K8s version, installed version, nftables proxy mode |
+| `precheck/etcd` | etcd · tag `etcd`: deployment type, target version, WAL fsync disk I/O, stacked etcd warning |
+| `precheck/cri` | tag `cri`: container manager, containerd version/compatibility, Docker live-restore |
+| `precheck/cni` | localhost · tag `cni`: Calico/Cilium/Kube-OVN vs K8s version, Spiderpool constraints |
+| `precheck/storageclass` | localhost · tag `storageclass`: localpv provisioner version |
+| `precheck/storage` | tag `storage`: Web installer storage disk validation |
+| `precheck/nfs` | nfs · tag `nfs`: single NFS server enforcement |
 
 ## Filtering by category
 

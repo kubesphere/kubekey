@@ -220,6 +220,10 @@ func UpgradeVersionOverlay(vfs fs.FS, minor int) (map[string]interface{}, error)
 //   - For the final hop (or a single-hop upgrade, isFinal=true), the terminal
 //     config's own version fields are kept unchanged, honoring any explicit
 //     component versions the user pinned for the end state.
+//   - CoreDNS is special: on intermediate hops its effective tag is capped at the
+//     terminal pin (min(hop default, terminal tag)), so kubeadm never advances
+//     CoreDNS past the user's final version. The final hop always ends at the
+//     terminal tag.
 func BuildUpgradeStepConfig(vfs fs.FS, base map[string]interface{}, kubeVersion string, isFinal bool) (map[string]interface{}, error) {
 	cfg := runtime.DeepCopyJSON(base)
 	if err := unstructured.SetNestedField(cfg, kubeVersion, "kubernetes", "kube_version"); err != nil {
@@ -237,6 +241,16 @@ func BuildUpgradeStepConfig(vfs fs.FS, base map[string]interface{}, kubeVersion 
 		return nil, err
 	}
 	cfg = combineConfigMaps(cfg, overlay)
+	// Compare this hop's default CoreDNS tag against the user's terminal pin:
+	// default < terminal keeps the hop default (gradual per-minor migration),
+	// default > terminal caps at the terminal tag (no overshoot / rollback).
+	terminalTag, _, _ := unstructured.NestedString(base, "dns", "coredns", "image", "tag")
+	hopTag, _, _ := unstructured.NestedString(cfg, "dns", "coredns", "image", "tag")
+	if terminalTag != "" && hopTag != "" && compareVersionNumbers(hopTag, terminalTag) > 0 {
+		if err := unstructured.SetNestedField(cfg, terminalTag, "dns", "coredns", "image", "tag"); err != nil {
+			return nil, fmt.Errorf("cap intermediate CoreDNS tag at terminal %q: %w", terminalTag, err)
+		}
+	}
 	return cfg, nil
 }
 
@@ -282,6 +296,10 @@ func compareVersionNumbers(a, b string) int {
 // roles/defaults/vars/v1.{m}.yaml. Only fields actually present in the terminal
 // config are validated; an unpinned field falls back to include_vars defaults at
 // every hop and is inherently monotonic.
+//
+// CoreDNS is exempt: BuildUpgradeStepConfig caps the intermediate hop's CoreDNS
+// tag at the terminal pin, so a terminal pin below a hop default cannot cause a
+// rollback.
 func ValidateTerminalVersions(vfs fs.FS, base map[string]interface{}, steps []string) error {
 	if len(steps) <= 1 {
 		return nil // single hop / patch-only: no intermediate to conflict with
@@ -289,6 +307,9 @@ func ValidateTerminalVersions(vfs fs.FS, base map[string]interface{}, steps []st
 
 	var problems []string
 	for _, path := range upgradeVersionFieldPaths {
+		if strings.Join(path, ".") == "dns.coredns.image.tag" {
+			continue // capped per hop to the terminal tag, never rolled back
+		}
 		termVal, found, err := unstructured.NestedString(base, path...)
 		if err != nil {
 			return fmt.Errorf("read terminal version field %q: %w", strings.Join(path, "."), err)

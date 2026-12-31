@@ -85,6 +85,8 @@ The switches above can also be overridden on the command line with `--all` or `-
 
 `kubeadm` only allows a single-minor upgrade at a time. When the target version spans multiple minor versions, KubeKey automatically steps through them one minor at a time, using the recommended patch version for each intermediate minor defined in `cluster_require.kube_upgrade_path`. You can override a specific hop with `--set cluster_require.kube_upgrade_path.v1.24=v1.24.10`.
 
+CoreDNS is also updated hop by hop: the intermediate target is `min(hop default tag, dns.coredns.image.tag)`, and the final hop always reaches `dns.coredns.image.tag`. `ClusterConfiguration.dns.imageTag` in the `kubeadm-config` ConfigMap is updated alongside the Deployment so subsequent kubeadm runs do not reset the image to a stale tag.
+
 ## Parameter Reference
 
 | Parameter | Description |
@@ -95,6 +97,8 @@ The switches above can also be overridden on the command line with `--all` or `-
 | `--all` | Upgrades all related components, including etcd, cri, cni and storage_class |
 | `--set` | Overrides a value in config. Format: `--set key=val` or `--set k1=v1,k2=v2` |
 | `-a, --artifact` | Path to the offline package, used in air-gapped environments |
+| `cluster_require.kube_upgrade_path` | Recommended patch version of each intermediate minor |
+| `dns.coredns.image.tag` | Final CoreDNS target tag. Intermediate hops use `min(default tag, this value)`; the final hop always reaches this value |
 
 ## Important Notes
 

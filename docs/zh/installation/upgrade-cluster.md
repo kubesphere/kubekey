@@ -85,6 +85,8 @@ upgrade:
 
 `kubeadm` 一次只允许升级一个小版本。当目标版本跨越多个小版本时，KubeKey 会自动逐个小版本升级，中间跳点使用 `cluster_require.kube_upgrade_path` 中定义的各小版本推荐补丁版本。可通过 `--set cluster_require.kube_upgrade_path.v1.24=v1.24.10` 覆盖某个跳点版本。
 
+CoreDNS 也逐跳更新：中间跳的目标为 `min(当前小版本默认 tag, dns.coredns.image.tag)`，最后一跳必达 `dns.coredns.image.tag`；同时同步更新 `kubeadm-config` ConfigMap 的 `ClusterConfiguration.dns.imageTag`，避免后续 kubeadm 将 Deployment 镜像重置回旧版本。
+
 ## 参数说明
 
 | 参数 | 描述 |
@@ -95,6 +97,8 @@ upgrade:
 | `--all` | 升级所有相关组件，包括 etcd、cri、cni 和 storage_class |
 | `--set` | 覆盖 config 中的值，格式 `--set key=val` 或 `--set k1=v1,k2=v2` |
 | `-a, --artifact` | 离线包路径，离线环境时使用 |
+| `cluster_require.kube_upgrade_path` | 跨小版本升级时每个中间跳的推荐补丁版本 |
+| `dns.coredns.image.tag` | CoreDNS 最终目标 tag；中间跳按 `min(默认 tag, 该值)` 更新，最后一跳必达该值 |
 
 ## 注意事项
 

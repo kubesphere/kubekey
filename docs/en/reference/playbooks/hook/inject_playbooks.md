@@ -1,7 +1,5 @@
 # Inject Playbook (inject_playbooks.yaml)
 
-![architecture](../../../images/architecture.png)
-
 `inject_playbooks.yaml` is an **example playbook (template) for injection**. It is a no-op by
 default, used to override/modify parameters after the default parameters are loaded, without
 changing builtin playbooks or role code. KubeKey does not bundle this file; create it in your
@@ -16,6 +14,46 @@ spec:
     - order: 1.5                        # insert between the 1st and 2nd original plays
       path: hook/inject_playbooks.yaml # the injection playbook created in your local project
 ```
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph ORIG["Original playbook (builtin)"]
+    direction LR
+    P1["Play 1<br/>native/root"]
+    P2["Play 2<br/>hook/pre_install.yaml"]
+    P3["Play 3<br/>defaults/cli → precheck"]
+  end
+  INJ["Injected playbook<br/>order: 1.5<br/>inject_playbooks.yaml"]
+  subgraph ACT["Available actions"]
+    direction LR
+    A1["set_fact<br/>single-host vars"]
+    A2["add_hostvars<br/>multi-host vars"]
+    A3["debug<br/>print vars"]
+  end
+  P1 --> INJ --> P2 --> P3
+  INJ -.-> ACT
+```
+
+![architecture](../../../images/architecture.png)
+
+## Playbook and Role Functions
+
+### Play Sequence
+
+| # | Target Hosts | Roles / Actions | Function and Conditions |
+|---|---|---|---|
+| 1 | all | `set_fact` | Overrides runtime variables for the hosts in the current play (e.g. `.kubernetes.version`) |
+| 2 | selected hosts | `add_hostvars` | Writes/overrides variables on multiple hosts at once |
+| 3 | all | `debug` | Prints variable values to verify injection |
+
+### Role Responsibilities
+
+| Role | Function |
+|---|---|
+| Injection point | Positioned by `spec.playbooks[].order`; `order: 1.5` inserts between the 1st and 2nd original plays |
+| Scope | Runtime-only for the current playbook run; never written back to config. Persist customizations in config spec |
 
 ## What you can do
 

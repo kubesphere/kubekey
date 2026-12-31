@@ -2,21 +2,54 @@
 
 `precheck.yaml` 用于在集群安装或扩容前对节点进行环境和条件检查，确保满足操作系统、Kubernetes、网络、etcd、容器运行时及存储等各项要求。
 
-## 执行流程
+## 架构图
 
-1. **全局初始化**
-   - 在所有节点上执行 `native/root` 角色（标签：`always`）。
+```mermaid
+flowchart TB
+  subgraph P1["Play 1 · all · always"]
+    direction LR
+    R1["native/root"]
+  end
+  subgraph P2["Play 2 · all · always"]
+    direction LR
+    R2["defaults/cli"] --> R3["precheck"]
+  end
+  subgraph META["precheck 子角色（按主机与 tag 分发）"]
+    direction LR
+    C1["inventory / image-registry/network / artifact<br/>localhost"]
+    C2["os / network<br/>非 localhost · tag: os,network"]
+    C3["kubernetes / etcd / nfs<br/>按主机组 · tag: kubernetes,etcd,nfs"]
+    C4["cri / cni / storageclass / storage<br/>tag: cri,cni,storageclass,storage"]
+  end
+  P1 --> P2 --> R3 --> META
+```
 
-2. **加载默认变量与检查**
-   - 在所有节点上加载 `defaults` 角色（标签：`always`）。
-   - 执行 `precheck` 角色，完成以下分项检查：
-     - **操作系统检查**：主机名规范、支持的发行版、系统架构、内存、内核版本、CPU 是否支持 Calico 所需的 x86-64-v2 微架构级别。
-     - **Kubernetes 检查**：IP 地址配置、KubeVIP 有效性、Kubernetes 版本兼容性、已安装的 Kubernetes 版本匹配。
-     - **网络检查**：网络接口、CIDR 格式、双栈支持、网络插件合法性、可用地址空间。
-     - **etcd 检查**：部署类型校验、磁盘 IO 性能、已安装 etcd 检测。
-     - **容器运行时检查**：容器管理器支持、containerd 最低版本、containerd v2 与节点 glibc / 内核的兼容性（glibc 低于 2.35 的节点需设置 `cri.containerd.static_binary=true`）。
-     - **NFS 检查**：NFS 服务器节点唯一性。
-     - **镜像仓库检查**：必要软件（Docker、Docker Compose）是否已配置。
+## Playbook 与 Role 功能
+
+### Play 编排
+
+| 顺序 | 目标主机 | Roles / 动作 | 功能与触发条件 |
+|---|---|---|---|
+| 1 | all | `native/root` | 标签 `always`，sudo 安全路径准备，不受筛选影响 |
+| 2 | all | `defaults/cli` → `precheck` | 标签 `always` 加载默认变量；`precheck` 按 `precheck/meta/main.yaml` 调度 12 个子 role |
+
+### Role 职责
+
+| Role | 功能 |
+|---|---|
+| `defaults/cli` | 加载默认变量、架构与服务状态，供检查项使用 |
+| `precheck/inventory` | localhost：校验 k8s/etcd 组非空且 etcd 节点数为奇数 |
+| `precheck/image-registry/network` | localhost：校验镜像仓库证书与认证配置 |
+| `precheck/artifact` | localhost · tag `artifact`：校验离线包扩展名与 MD5 |
+| `precheck/os` | 非 localhost · tag `os`：主机名、发行版、架构、内存、内核、cgroup v2、CPU 微架构、sysctl、ulimit |
+| `precheck/network` | 非 localhost · tag `network`：IP/网卡、双栈 CIDR、地址族匹配、CNI 合法性、Pod 地址空间 |
+| `precheck/kubernetes` | k8s_cluster · tag `kubernetes`：kube-vip、K8s 版本、已安装版本、nftables 代理模式 |
+| `precheck/etcd` | etcd · tag `etcd`：部署类型、目标版本、磁盘 WAL fsync 性能、stacked etcd 警告 |
+| `precheck/cri` | tag `cri`：容器管理器、containerd 版本/兼容性、Docker live-restore |
+| `precheck/cni` | localhost · tag `cni`：Calico/Cilium/Kube-OVN 与 K8s 版本兼容性、Spiderpool 组合限制 |
+| `precheck/storageclass` | localhost · tag `storageclass`：localpv provisioner 版本 |
+| `precheck/storage` | tag `storage`：Web 安装器存储盘校验 |
+| `precheck/nfs` | nfs · tag `nfs`：NFS 服务器节点唯一性 |
 
 ## 按分类筛选检查
 

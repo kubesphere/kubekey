@@ -72,6 +72,31 @@
     tar xzf /etc/kubernetes/cni/tigera-operator-{{ .cni.calico_version }}.tgz -C /etc/kubernetes/cni/calico-crds-{{ .cni.calico_version }}
     kubectl apply --server-side --force-conflicts -f /etc/kubernetes/cni/calico-crds-{{ .cni.calico_version }}/tigera-operator/crds/
 
+# --reuse-values replaces the new chart's values with the OLD chart's coalesced
+# values (helm/pkg/action/upgrade.go: chart.Values = oldVals), so keys added by a
+# newer chart (e.g. goldmane/whisker in v3.30.7) are missing and the templates
+# dereference nil. Feed the new chart's values.yaml plus the existing release's
+# user-supplied values explicitly, in increasing precedence:
+#   chart defaults < KubeKey defaults < old release values < custom values
+# Because --reuse-values merges command-line -f over current.Config, repeating
+# the old release values as the last -f before custom values keeps old values
+# authoritative over defaults while restoring every new chart default key.
+- name: Calico | Extract default values from the new Calico Helm chart
+  command: |
+    set -e
+    tar -xOf /etc/kubernetes/cni/tigera-operator-{{ .cni.calico_version }}.tgz tigera-operator/values.yaml > /etc/kubernetes/cni/calico-chart-default-values-{{ .cni.calico_version }}.yaml
+
+- name: Calico | Export existing Calico release values
+  command: |
+    set -e
+    old_values=/etc/kubernetes/cni/calico-old-values.yaml
+    if helm get values calico -n tigera-operator -o yaml > "$old_values" 2>/dev/null && grep -qE '^[[:alnum:]_-]+:' "$old_values"; then
+      echo "✅ exported existing Calico release values"
+    else
+      printf '{}\n' > "$old_values"
+      echo "ℹ️  no existing Calico release values; using chart defaults"
+    fi
+
 - name: Calico | Deploy Calico using Helm
   command: |
-    helm upgrade --install --reuse-values --create-namespace --namespace tigera-operator calico /etc/kubernetes/cni/tigera-operator-{{ .cni.calico_version }}.tgz -f /etc/kubernetes/cni/calico-default-values.yaml {{ if .cni.calico.values | empty | not }}-f /etc/kubernetes/cni/calico-custom-values.yaml{{ end }} 
+    helm upgrade --install --reuse-values --create-namespace --namespace tigera-operator calico /etc/kubernetes/cni/tigera-operator-{{ .cni.calico_version }}.tgz -f /etc/kubernetes/cni/calico-chart-default-values-{{ .cni.calico_version }}.yaml -f /etc/kubernetes/cni/calico-default-values.yaml -f /etc/kubernetes/cni/calico-old-values.yaml {{ if .cni.calico.values | empty | not }}-f /etc/kubernetes/cni/calico-custom-values.yaml{{ end }}

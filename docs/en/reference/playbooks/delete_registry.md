@@ -2,18 +2,41 @@
 
 `delete_registry.yaml` is used to uninstall a deployed private image registry (such as Harbor or docker-registry) and clean up local DNS resolution configuration.
 
-## Execution Flow
+## Architecture
 
-1. **Global Initialization**
-   - Execute the `native/root` role on all nodes.
-   - Load the `defaults` role on all nodes.
+```mermaid
+flowchart TB
+  subgraph P1["Play 1 · all"]
+    direction LR
+    R1["native/root"]
+  end
+  subgraph P2["Play 2 · all"]
+    direction LR
+    R2["defaults/cli"]
+  end
+  subgraph P3["Play 3 · image_registry"]
+    direction LR
+    R3["uninstall/image-registry"] --> R4["Clean local DNS"]
+  end
+  P1 --> P2 --> P3
+```
 
-2. **Uninstall Image Registry**
-   - Execute `uninstall/image-registry` for nodes in the `image_registry` group.
+## Playbook and Role Functions
 
-3. **Clean Local DNS Configuration**
-   - Clean up locally-written DNS (hosts) marker segments on `image_registry` nodes.
-   - Triggered only when `delete.dns` is `true`.
+### Play Sequence
+
+| # | Target Hosts | Roles / Actions | Function and Conditions |
+|---|---|---|---|
+| 1 | all | `native/root` | Prepares sudo secure path |
+| 2 | all | `defaults/cli` | Loads defaults and service state |
+| 3 | `image_registry` | `uninstall/image-registry` → post_tasks | Uninstalls the registry by `image_registry.type`; removes hosts markers when `delete.dns=true` |
+
+### Role Responsibilities
+
+| Role | Function |
+|---|---|
+| `native/root` / `defaults/cli` | Base environment and defaults |
+| `uninstall/image-registry` | Depends on `harbor` or `docker-registry`, `keepalived`, and `docker-compose` (when `delete.cri=true`) |
 
 ## Notes
 

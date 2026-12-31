@@ -2,18 +2,42 @@
 
 `artifact_export.yaml` 用于导出完整的离线安装包（artifact），便于在无网络环境中部署集群。
 
-## 执行流程
+## 架构图
 
-1. **全局初始化**
-   - 在所有节点上执行 `native/root` 角色（带 `package` 标签）。
+```mermaid
+flowchart TB
+  subgraph P1["Play 1 · all · package"]
+    direction LR
+    R1["native/root"]
+  end
+  subgraph P2["Play 2 · all"]
+    direction LR
+    R2["defaults/cli"]
+  end
+  subgraph P3["Play 3 · localhost · package"]
+    direction LR
+    R3["download"] --> R4["download/package"]
+  end
+  P1 --> P2 --> P3
+```
 
-2. **加载默认变量**
-   - 在所有节点上加载 `defaults` 角色。
+## Playbook 与 Role 功能
 
-3. **下载与打包**
-   - 在 `localhost` 上执行：
-     - `download`（带 `package` 标签）：下载所需二进制文件、镜像等资源。
-     - `download/package`（带 `package` 标签）：将下载的资源打包为离线安装包。
+### Play 编排
+
+| 顺序 | 目标主机 | Roles / 动作 | 功能与触发条件 |
+|---|---|---|---|
+| 1 | all | `native/root` | 带 `package` 标签，准备 sudo 环境 |
+| 2 | all | `defaults/cli` | 按目标版本加载下载清单与默认变量 |
+| 3 | localhost | `download` → `download/package` | 均带 `package` 标签：下载二进制与镜像，随后校验 Helm 并打包导出离线包 |
+
+### Role 职责
+
+| Role | 功能 |
+|---|---|
+| `native/root` / `defaults/cli` | 基础环境与默认变量加载 |
+| `download` | 按架构与版本解析下载地址、拉取二进制与镜像 |
+| `download/package` | 重置 artifact 目录、复制二进制与镜像并导出离线包 |
 
 ## 说明
 
