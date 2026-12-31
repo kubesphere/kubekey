@@ -27,7 +27,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	cliflag "k8s.io/component-base/cli/flag"
 
-	"github.com/kubesphere/kubekey/v4/builtin/core"
+	"github.com/kubesphere/kubekey/v4/builtin"
 	"github.com/kubesphere/kubekey/v4/cmd/kk/app/options"
 )
 
@@ -54,7 +54,7 @@ func NewUpgradeClusterOptions() *UpgradeClusterOptions {
 // default (replacing the former defaults/main YAML), seeded into the config under
 // cluster_require.kube_upgrade_path and overridable per-minor via the config file
 // or --set (e.g. `--set cluster_require.kube_upgrade_path.v1.24=v1.24.10`).
-var defaultKubeUpgradePath = core.KubeUpgradePath{
+var defaultKubeUpgradePath = builtin.KubeUpgradePath{
 	23: "v1.23.17",
 	24: "v1.24.17",
 	25: "v1.25.16",
@@ -150,7 +150,7 @@ func (o *UpgradeClusterOptions) completeConfig() error {
 	// config file or --set. Only absent keys are filled, so any explicit override
 	// (config file / --set already applied by CommonOptions.Complete) wins over the
 	// Go default.
-	if err := core.MergeKubeUpgradePathDefaults(o.Config.Value(), defaultKubeUpgradePath); err != nil {
+	if err := builtin.MergeKubeUpgradePathDefaults(o.Config.Value(), defaultKubeUpgradePath); err != nil {
 		return errors.Wrap(err, "merge kube_upgrade_path defaults into config")
 	}
 

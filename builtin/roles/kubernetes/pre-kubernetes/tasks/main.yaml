@@ -1,0 +1,4 @@
+- include_tasks: install_binaries.yaml
+- include_tasks: install_kubelet.yaml
+
+- include_tasks: high-availability/main.yaml

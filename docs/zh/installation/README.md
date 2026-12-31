@@ -96,21 +96,21 @@ KubeKey 使用 `Config` 资源来定义集群的关键配置信息。
 
 针对不同的 Kubernetes 版本，给出了不同的默认 config 配置作为参考：
 
-- [安装 v1.23.x 版本的 Kubernetes 配置](../../../builtin/core/defaults/config/v1.23.yaml)
-- [安装 v1.24.x 版本的 Kubernetes 配置](../../../builtin/core/defaults/config/v1.24.yaml)
-- [安装 v1.25.x 版本的 Kubernetes 配置](../../../builtin/core/defaults/config/v1.25.yaml)
-- [安装 v1.26.x 版本的 Kubernetes 配置](../../../builtin/core/defaults/config/v1.26.yaml)
-- [安装 v1.27.x 版本的 Kubernetes 配置](../../../builtin/core/defaults/config/v1.27.yaml)
-- [安装 v1.28.x 版本的 Kubernetes 配置](../../../builtin/core/defaults/config/v1.28.yaml)
-- [安装 v1.29.x 版本的 Kubernetes 配置](../../../builtin/core/defaults/config/v1.29.yaml)
-- [安装 v1.30.x 版本的 Kubernetes 配置](../../../builtin/core/defaults/config/v1.30.yaml)
-- [安装 v1.31.x 版本的 Kubernetes 配置](../../../builtin/core/defaults/config/v1.31.yaml)
-- [安装 v1.32.x 版本的 Kubernetes 配置](../../../builtin/core/defaults/config/v1.32.yaml)
-- [安装 v1.33.x 版本的 Kubernetes 配置](../../../builtin/core/defaults/config/v1.33.yaml)
-- [安装 v1.34.x 版本的 Kubernetes 配置](../../../builtin/core/defaults/config/v1.34.yaml)
-- [安装 v1.35.x 版本的 Kubernetes 配置](../../../builtin/core/defaults/config/v1.35.yaml)
-- [安装 v1.36.x 版本的 Kubernetes 配置](../../../builtin/core/defaults/config/v1.36.yaml)
-- [安装 v1.37.x 版本的 Kubernetes 配置](../../../builtin/core/defaults/config/v1.37.yaml)
+- [安装 v1.23.x 版本的 Kubernetes 配置](../../../builtin/defaults/config/v1.23.yaml)
+- [安装 v1.24.x 版本的 Kubernetes 配置](../../../builtin/defaults/config/v1.24.yaml)
+- [安装 v1.25.x 版本的 Kubernetes 配置](../../../builtin/defaults/config/v1.25.yaml)
+- [安装 v1.26.x 版本的 Kubernetes 配置](../../../builtin/defaults/config/v1.26.yaml)
+- [安装 v1.27.x 版本的 Kubernetes 配置](../../../builtin/defaults/config/v1.27.yaml)
+- [安装 v1.28.x 版本的 Kubernetes 配置](../../../builtin/defaults/config/v1.28.yaml)
+- [安装 v1.29.x 版本的 Kubernetes 配置](../../../builtin/defaults/config/v1.29.yaml)
+- [安装 v1.30.x 版本的 Kubernetes 配置](../../../builtin/defaults/config/v1.30.yaml)
+- [安装 v1.31.x 版本的 Kubernetes 配置](../../../builtin/defaults/config/v1.31.yaml)
+- [安装 v1.32.x 版本的 Kubernetes 配置](../../../builtin/defaults/config/v1.32.yaml)
+- [安装 v1.33.x 版本的 Kubernetes 配置](../../../builtin/defaults/config/v1.33.yaml)
+- [安装 v1.34.x 版本的 Kubernetes 配置](../../../builtin/defaults/config/v1.34.yaml)
+- [安装 v1.35.x 版本的 Kubernetes 配置](../../../builtin/defaults/config/v1.35.yaml)
+- [安装 v1.36.x 版本的 Kubernetes 配置](../../../builtin/defaults/config/v1.36.yaml)
+- [安装 v1.37.x 版本的 Kubernetes 配置](../../../builtin/defaults/config/v1.37.yaml)
 
 完整配置参考[配置参考](../reference/config.md)。
 

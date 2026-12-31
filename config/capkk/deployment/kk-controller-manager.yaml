@@ -24,10 +24,14 @@ spec:
           - --leader-election-id=controller-leader-election-kk
           - --v=4
         env:
+          - name: CAPKK_CONFIG_FILE
+            value: /etc/capkk/config/config.yaml
           - name: EXECUTOR_IMAGE
-            value: docker.io/kubesphere/executor:latest
-          - name: EXECUTOR_CLUSTERROLE
-            value: capkk
+            value: executor-image
+          - name: EXECUTOR_IMAGE_PULLPOLICY
+            value: IfNotPresent
+          - name: EXECUTOR_VERBOSE
+            value: ""
         resources:
           requests:
             cpu: 20m
@@ -51,9 +55,15 @@ spec:
           - mountPath: /tmp/k8s-webhook-server/serving-certs
             name: cert
             readOnly: true
+          - mountPath: /etc/capkk/config
+            name: capkk-config
+            readOnly: true
+          - mountPath: /etc/capkk/defaults
+            name: capkk-defaults
+            readOnly: true
         securityContext:
           allowPrivilegeEscalation: false
-      serviceAccountName: capkk
+      serviceAccountName: kk-controller-manager
       terminationGracePeriodSeconds: 10
       tolerations:
         - effect: NoSchedule
@@ -65,6 +75,13 @@ spec:
           secret:
             defaultMode: 420
             secretName: capkk-webhook-service-cert
+        - name: capkk-config
+          configMap:
+            name: capkk-config
+        - name: capkk-defaults
+          configMap:
+            name: capkk-defaults
+            optional: true
 
 ---
 apiVersion: v1

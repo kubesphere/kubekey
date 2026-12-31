@@ -1,8 +1,7 @@
 # Configuration Reference
 
 This document summarizes all available parameters in KubeKey's built-in default configuration files.
-These defaults are located in the `builtin/core/roles/defaults/defaults/main/` directory.
-Per-Kubernetes-version overrides in `builtin/core/roles/defaults/vars/` are summarized in [Version-Specific Defaults](#version-specific-defaults-builtincorerolesdefaultsvars).
+These defaults are located in the `builtin/roles/defaults/defaults/main/` directory.
 You can refer to this document when writing or modifying your own cluster configuration file.
 
 ---
@@ -937,7 +936,7 @@ kubernetes:
 | `kubernetes.controller_manager.extra_args` | Extra command-line arguments passed to kube-controller-manager. |
 | `kubernetes.scheduler.extra_args` | Extra command-line arguments passed to kube-scheduler. |
 | `kubernetes.kube_proxy.manage.enabled` | Whether KubeKey takes over the deployment of kube-proxy (instead of the default kubeadm deployment). |
-| `kubernetes.kube_proxy.mode` | Working mode of kube-proxy: `iptables`, `ipvs`, or `nftables`. Baseline default in `builtin/core/roles/defaults/defaults/main/03-kubernetes.yaml` is `ipvs`, overridden to `nftables` by `builtin/core/roles/defaults/vars/v1.{34,35,36,37}.yaml`. Kubernetes v1.34 deprecates ipvs (removed in v1.36) and recommends nftables (GA since v1.33); set this field explicitly to pin a mode. |
+| `kubernetes.kube_proxy.mode` | Working mode of kube-proxy: `iptables`, `ipvs`, or `nftables`. Baseline default in `builtin/roles/defaults/defaults/main/03-kubernetes.yaml` is `ipvs`, overridden to `nftables` by `builtin/roles/defaults/vars/v1.{34,35,36,37}.yaml`. Kubernetes v1.34 deprecates ipvs (removed in v1.36) and recommends nftables (GA since v1.33); set this field explicitly to pin a mode. |
 | `kubernetes.kube_proxy.config.iptables` | iptables backend tuning (`masqueradeAll`, `masqueradeBit`, `minSyncPeriod`, `syncPeriod`). Ignored when `mode` is `nftables`, whose defaults are equivalent. |
 | `kubernetes.kube_proxy.config.nftables` | nftables backend tuning. Nest backend keys here when `mode` is `nftables` (`config.iptables` is ignored in that mode). |
 | `kubernetes.kubelet.max_pods` | Maximum number of Pods allowed to be scheduled on a single node. |
@@ -1997,9 +1996,9 @@ download:
 
 ---
 
-## Version-Specific Defaults (builtin/core/roles/defaults/vars/)
+## Version-Specific Defaults (builtin/roles/defaults/vars/)
 
-KubeKey loads `builtin/core/roles/defaults/vars/v<major.minor>.yaml` according to `kubernetes.kube_version` (supported minors: v1.23–v1.37). These files override component versions, container image tags, and `kubernetes.kube_proxy.mode` from the base defaults in `builtin/core/roles/defaults/defaults/main/`. Parameters not listed for a given minor fall back to the base defaults.
+KubeKey loads `builtin/roles/defaults/vars/v<major.minor>.yaml` according to `kubernetes.kube_version` (supported minors: v1.23–v1.37). These files override component versions, container image tags, and `kubernetes.kube_proxy.mode` from the base defaults in `builtin/roles/defaults/defaults/main/`. Parameters not listed for a given minor fall back to the base defaults.
 
 | Parameter | Default value by Kubernetes version |
 |-----------|-------------------------------------|

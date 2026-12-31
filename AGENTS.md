@@ -45,8 +45,11 @@ kubekey/
 │   ├── web/                  # HTTP services
 │   ├── const/                # Constants, scheme, workdir helpers
 │   └── utils/                # Small utilities
-├── builtin/core/             # Embedded playbooks/roles (requires "builtin" tag)
-├── builtin/capkk/            # Embedded playbooks/roles for the Cluster API provider
+├── builtin/                  # Embedded defaults/roles + core playbooks (requires "builtin" tag)
+│   ├── playbooks/core/       # Core playbooks
+│   ├── playbooks/capkk/      # CAPKK playbooks (assembled into executor image)
+│   ├── roles/                # Shared roles (core + CAPKK)
+│   └── defaults/             # Version defaults and localhost inventory
 ├── plugins/                  # Optional community playbooks/roles
 ├── skills/                   # Agent skills (kubekey: config.yaml / inventory.yaml generation)
 ├── config/                   # Generated CRDs, Helm charts, Kustomize
@@ -189,7 +192,7 @@ pkg/project/project.go:New(ctx, playbook, update)
     ├── if playbook address looks like git: newGitProject()
     │   └── go-git clone/pull into workdir
     ├── else if BuiltinsProjectAnnotation is set: builtinProjectFunc()
-    │   └── builtin/core.BuiltinPlaybook embed.FS
+    │   └── builtin.BuiltinPlaybook (flattened project FS)
     └── else: newLocalProject()
         └── os.DirFS(path)
 ```
@@ -544,7 +547,7 @@ NewAPIService()        # OpenAPI JSON
 
 ### 3.11 Built-in Kubernetes Install Flow
 
-High-level flow of `builtin/core/playbooks/create_cluster.yaml`:
+High-level flow of `builtin/playbooks/core/create_cluster.yaml`:
 
 ```text
  1. native/root role on all hosts
@@ -570,7 +573,7 @@ High-level flow of `builtin/core/playbooks/create_cluster.yaml`:
 11. hook/post_install.yaml
 ```
 
-Default variables are loaded from `builtin/core/defaults/` and merged before playbook execution.
+Default variables are loaded from `builtin/defaults/` and merged before playbook execution.
 
 ## 4. Universal Conventions
 
@@ -675,7 +678,11 @@ Rules:
 - `fileExists` fails on a nil argument; guard with `{{ .x | default "" | fileExists }}`.
 - A `when` value can be a string or a list; list entries are ANDed. Inherited conditions from role / block / parent block are cumulative.
 
-### 4.9 Cluster Configuration Invariants
+### 4.9 Role and Playbook Authoring
+
+- Avoid excessive intermediate variables, especially `set_fact` values. Derive values inline in templates or commands when they are used once; only introduce a `set_fact` (or `register`) when the value is consumed by multiple tasks or a conditional, and name it after its actual meaning rather than a generic or role-specific placeholder.
+
+### 4.10 Cluster Configuration Invariants
 
 - Dual-stack: `cni.pod_cidr` and `cni.service_cidr` each hold one CIDR or a comma-separated pair with IPv4 first then IPv6; the two may list different families, but same-family ranges must not overlap. Node `internal_ipv4` / `internal_ipv6` must match the families of `cni.pod_cidr` (dual-stack: both addresses on every node; IPv4-only: `internal_ipv4` only; IPv6-only: `internal_ipv6` only), and node addresses must not fall inside the pod or service CIDRs. Pod and Service CIDRs cannot be changed after installation.
 - DNS: kubelet `--cluster-dns`, CoreDNS Corefile, NodeLocalDNS upstream and the CoreDNS Service IP (the third address of the service CIDR) must agree; NodeLocalDNS defaults to `169.254.25.10` and is disabled for pure IPv6.

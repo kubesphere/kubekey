@@ -1,6 +1,6 @@
 # 配置参考
 
-本文档汇总了 KubeKey 内置默认配置文件中所有可用的参数，这些默认值位于 `builtin/core/roles/defaults/defaults/main/` 目录下。各 Kubernetes 版本的覆盖值位于 `builtin/core/roles/defaults/vars/`，汇总见[版本相关默认配置](#版本相关默认配置-builtincorerolesdefaultsvars)。您可以参考本文档来编写或修改自己的集群配置文件。
+本文档汇总了 KubeKey 内置默认配置文件中所有可用的参数，这些默认值位于 `builtin/roles/defaults/defaults/main/` 目录下。您可以参考本文档来编写或修改自己的集群配置文件。
 
 ---
 
@@ -909,7 +909,7 @@ kubernetes:
 | `kubernetes.controller_manager.extra_args` | 传递给 kube-controller-manager 的额外命令行参数。 |
 | `kubernetes.scheduler.extra_args` | 传递给 kube-scheduler 的额外命令行参数。 |
 | `kubernetes.kube_proxy.manage.enabled` | 是否由 KubeKey 接管 kube-proxy 的部署（而非 kubeadm 默认部署）。 |
-| `kubernetes.kube_proxy.mode` | kube-proxy 工作模式：`iptables`、`ipvs` 或 `nftables`。`builtin/core/roles/defaults/defaults/main/03-kubernetes.yaml` 中的基线默认值为 `ipvs`，`builtin/core/roles/defaults/vars/v1.{34,35,36,37}.yaml` 覆盖为 `nftables`。Kubernetes v1.34 起弃用 ipvs（v1.36 移除）并推荐使用 nftables（v1.33 GA）；显式设置此字段可固定模式。 |
+| `kubernetes.kube_proxy.mode` | kube-proxy 工作模式：`iptables`、`ipvs` 或 `nftables`。`builtin/roles/defaults/defaults/main/03-kubernetes.yaml` 中的基线默认值为 `ipvs`，`builtin/roles/defaults/vars/v1.{34,35,36,37}.yaml` 覆盖为 `nftables`。Kubernetes v1.34 起弃用 ipvs（v1.36 移除）并推荐使用 nftables（v1.33 GA）；显式设置此字段可固定模式。 |
 | `kubernetes.kube_proxy.config.iptables` | iptables 后端调优项（`masqueradeAll`、`masqueradeBit`、`minSyncPeriod`、`syncPeriod`）。当 `mode` 为 `nftables` 时被忽略，nftables 默认值与之等价。 |
 | `kubernetes.kube_proxy.config.nftables` | nftables 后端调优项。当 `mode` 为 `nftables` 时在此处嵌套后端键（`config.iptables` 在该模式下被忽略）。 |
 | `kubernetes.kubelet.max_pods` | 单个节点允许调度的最大 Pod 数。 |
@@ -1966,9 +1966,9 @@ download:
 
 ---
 
-## 版本相关默认配置 (builtin/core/roles/defaults/vars/)
+## 版本相关默认配置 (builtin/roles/defaults/vars/)
 
-KubeKey 会根据 `kubernetes.kube_version` 加载 `builtin/core/roles/defaults/vars/v<major.minor>.yaml`（支持 v1.23–v1.37）。这些文件覆盖 `builtin/core/roles/defaults/defaults/main/` 中的基础默认值，包括各组件二进制/镜像版本及 `kubernetes.kube_proxy.mode`。某个版本未列出的参数将回退到基础默认值。
+KubeKey 会根据 `kubernetes.kube_version` 加载 `builtin/roles/defaults/vars/v<major.minor>.yaml`（支持 v1.23–v1.37）。这些文件覆盖 `builtin/roles/defaults/defaults/main/` 中的基础默认值，包括各组件二进制/镜像版本及 `kubernetes.kube_proxy.mode`。某个版本未列出的参数将回退到基础默认值。
 
 | 参数 | 各 Kubernetes 版本的默认值 |
 |------|----------------------------|

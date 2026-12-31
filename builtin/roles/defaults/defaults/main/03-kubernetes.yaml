@@ -1,0 +1,253 @@
+kubernetes:
+  # Name of the cluster to be installed
+  cluster_name: kubekey
+
+  # Image repository for built-in Kubernetes images
+  image_repository: >-
+    {{ .image_registry.k8sio_registry }}{{ if .image_registry.auth.registry | empty | not }}/kubernetes{{ end }}
+
+  # Pause/sandbox image configuration
+  sandbox_image: 
+    registry: >-
+      {{ .image_registry.k8sio_registry }}
+    repository: >-
+      {{- .image_registry.auth.registry | empty | ternary "pause" "kubernetes/pause" -}}
+      
+
+  # Kubernetes network configuration
+  # kube-apiserver pod parameters
+  apiserver:
+    port: 6443
+    certSANs: []
+    extra_args:
+      # Example: feature-gates: ExpandCSIVolumes=true,CSIStorageCapacity=true,RotateKubeletServerCertificate=true
+
+  # kube-controller-manager pod parameters
+  controller_manager:
+    extra_args:
+      cluster-signing-duration: 87600h
+      # Example: feature-gates: ExpandCSIVolumes=true,CSIStorageCapacity=true,RotateKubeletServerCertificate=true
+
+  # kube-scheduler pod parameters
+  scheduler:
+    extra_args:
+      # Example: feature-gates: ExpandCSIVolumes=true,CSIStorageCapacity=true,RotateKubeletServerCertificate=true
+
+  # kube-proxy pod parameters
+  kube_proxy:
+    # Take over the deployment of kube-proxy
+    manage:
+      enabled: false
+      # affinity:
+      #   nodeAffinity:
+      #     requiredDuringSchedulingIgnoredDuringExecution:
+      #       nodeSelectorTerms:
+      #         - matchExpressions:
+      #             - key: kubernetes.io/os
+      #               operator: In
+      #               values:
+      #                 - linux
+    # Supported proxy modes: iptables, ipvs, nftables.
+    # This is the baseline default; Kubernetes v1.34 and later override it to
+    # "nftables" via roles/defaults/vars/v1.{34,35,36}.yaml. ipvs is deprecated
+    # in v1.34 and removed in v1.36, so keep it only for clusters running
+    # v1.33 or earlier. Set this field explicitly to pin a mode.
+    mode: "ipvs"
+    # kube-proxy config. These keys belong to the iptables backend and are
+    # ignored when mode is "nftables", whose defaults are equivalent. To tune
+    # the nftables backend, nest the keys under "nftables" instead.
+    config:
+      iptables:
+        masqueradeAll: false
+        masqueradeBit: 14
+        minSyncPeriod: 0s
+        syncPeriod: 30s
+
+  # kubelet service parameters
+  kubelet:
+    max_pods: 110
+#    feature_gates:
+    container_log_max_size: 5Mi
+    container_log_max_files: 3
+    # Extra command-line arguments passed to the kubelet on every node, rendered
+    # into nodeRegistration.kubeletExtraArgs. Keys are flag names without the
+    # leading "--". Use this for kubelet CLI flags that are not KubeletConfiguration
+    # fields, such as housekeeping-interval (the cAdvisor collection interval).
+    extra_args:
+      housekeeping-interval: 10s
+    # Extra fields merged into the generated KubeletConfiguration, so any
+    # KubeletConfiguration field can be configured here (e.g. maxOpenFiles,
+    # eventRecordQPS). Values are deep-merged with the defaults below, so
+    # overriding a single key keeps the other default entries.
+    extra_config:
+      # How often the kubelet reports node status to the API server. Large
+      # clusters should raise it (e.g. 30s) to avoid overwhelming the API server
+      # with node heartbeats.
+      nodeStatusUpdateFrequency: 10s
+      # Maximum number of PIDs each Pod can use, limiting the blast radius of
+      # fork bombs.
+      podPidsLimit: 4096
+      # Resources reserved for Kubernetes system daemons (kubelet, kube-proxy, ...)
+      kubeReserved:
+        cpu: 200m
+        memory: 250Mi
+      # Resources reserved for operating system daemons (systemd, sshd, ...)
+      systemReserved:
+        cpu: 200m
+        memory: 250Mi
+      # Hard eviction thresholds keyed by eviction signal (e.g. memory.available,
+      # nodefs.available, imagefs.available, nodefs.inodesFree, pid.available).
+      # A pod is evicted as soon as a signal crosses its threshold.
+      evictionHard:
+        memory.available: 5%
+        pid.available: 10%
+      # Soft eviction thresholds and the grace period a soft signal must stay
+      # above its threshold before pods are evicted.
+      evictionSoft:
+        memory.available: 10%
+      evictionSoftGracePeriod:
+        memory.available: 2m
+      # Image pull optimization: pull images concurrently instead of one at a
+      # time, up to maxParallelImagePulls in flight. maxParallelImagePulls was
+      # added to KubeletConfiguration in Kubernetes v1.27, so the init template
+      # drops it on older versions.
+      serializeImagePulls: false
+      maxParallelImagePulls: 5
+
+  # Specify a stable IP address or DNS name for the control plane endpoint.
+  # For high availability, it is recommended to set control_plane_endpoint to a DNS name.
+  # Configuration guidance:
+  # 1. If a DNS name is available:
+  #    - Set control_plane_endpoint to that DNS name and ensure it resolves to all control plane node IPs.
+  # 2. If no DNS name is available:
+  #    - You can set a DNS name now and add the resolution later.
+  #    - Add the resolution to each node's local DNS file, for example:
+  #      {{ vip }} {{ control_plane_endpoint }}
+  #    - If you have a VIP (Virtual IP):
+  #        Deploy kube-vip on control plane nodes to map the VIP to the actual node IPs.
+  #    - If you do not have a VIP:
+  #        Deploy HAProxy on worker nodes. It listens on 127.0.0.1/::1 and forwards to all control plane node IPs.
+  #
+  # For non-HA scenarios (manual configuration only, not automatically installed):
+  # You can set the VIP to the IP of a single control plane node.
+  control_plane_endpoint:
+    host: lb.kubesphere.local
+    port: "{{ .kubernetes.apiserver.port }}"
+    # Supported types: local, kube-vip, haproxy
+    # When type is local, configure as follows:
+    #   - On control-plane nodes: 127.0.0.1 {{ .kubernetes.control_plane_endpoint.host }}
+    #   - On worker nodes: {{ .init_kubernetes_node }} {{ .kubernetes.control_plane_endpoint.host }}
+    type: local
+    local:
+      # When using 'local' as load balancing, you can specify an external load balancer address here.
+      # Note: You must set up the actual load balancing yourself; this setting is only for DNS resolution.
+      address: ""
+    kube_vip:
+      # The IP address of the node's network interface (e.g., "eth0").
+      address: ""
+      # Supported modes: ARP, BGP
+      mode: ARP
+      # Environment variables for the kube-vip container, common to both ARP and BGP modes.
+      # Mode-specific env vars (e.g. bgp_* in BGP mode) are kept in their respective template.
+      env:
+        port: "{{ .kubernetes.control_plane_endpoint.port }}"
+        vip_cidr: >-
+          {{ .kubernetes.control_plane_endpoint.kube_vip.address | contains ":" | ternary "128" "32" }}
+        cp_enable: "true"
+        cp_namespace: kube-system
+        vip_ddns: "false"
+        # Whether kube-vip manages Service (type LoadBalancer) VIPs.
+        # Set to "false" when a separate Service VIP manager (e.g. MetalLB) is used,
+        # so kube-vip only manages the apiserver VIP.
+        svc_enable: "true"
+        lb_enable: "true"
+        lb_port: "{{ .kubernetes.control_plane_endpoint.port }}"
+      image:
+        registry: >-
+          {{ .image_registry.dockerio_registry }}
+        repository: plndr/kube-vip
+        tag: v0.7.2
+    haproxy:
+      # The local haproxy listens on the loopback address (127.0.0.1 and ::1)
+      # so it only serves the node it runs on. Worker nodes resolve the
+      # control_plane_endpoint to 127.0.0.1/::1 in /etc/hosts and reach the
+      # API server through the local haproxy.
+      health_port: 8081
+      image: 
+        registry: >-
+          {{ .image_registry.dockerio_registry }}
+        repository: library/haproxy
+        tag: 2.9.6-alpine
+
+  # Whether to automatically renew Kubernetes certificates
+  certs:
+    # There are three ways to provide the Kubernetes CA (Certificate Authority) files:
+    # 1. kubeadm: Leave ca_cert and ca_key empty, and kubeadm will generate them automatically.
+    #    These certificates are valid for 10 years; adjustable via `ca_certificate_validity_period`
+    #    below on Kubernetes >= 1.31.
+    # 2. kubekey: Set ca_cert to {{ .work_dir }}/pki/kubernetes.crt and ca_key to {{ .work_dir }}/pki/kubernetes.key.
+    #    These certificates are generated by kubekey, valid for `certs.kubernetes_ca.date` (10 years by default).
+    # 3. Custom: Manually specify the absolute paths for ca_cert and ca_key to use your own CA files.
+    #
+    # To use custom CA files, fill in the absolute paths below.
+    # If left empty, the default behavior (kubeadm or kubekey) will be used.
+    ca_cert: ""
+    ca_key: ""
+    # The following fields are for the Kubernetes front-proxy CA certificate and key.
+    # To use custom front-proxy CA files, fill in the absolute paths below.
+    # If left empty, the default behavior will be used.
+    front_proxy_cert: ""
+    front_proxy_key: ""
+    # Asymmetric encryption algorithm for the keys and certificates generated by kubeadm.
+    # Can be one of: RSA-2048, RSA-3072, RSA-4096, ECDSA-P256 or ECDSA-P384 (requires Kubernetes >= 1.34).
+    # Only effective on Kubernetes >= 1.31 (kubeadm v1beta4);
+    # leave empty to omit the field and let kubeadm apply its own default (RSA-2048).
+    # Note: with external etcd, the etcd CA is the kk-generated root CA (etcd.ca_file, RSA-2048 only)
+    # and is not affected by this setting; with internal etcd the etcd CA is generated by kubeadm and follows it.
+    encryption_algorithm: ""
+    # Validity period of the non-CA certificates generated by kubeadm (duration format, e.g. 8760h for 1 year).
+    # Only effective on Kubernetes >= 1.31 (kubeadm v1beta4). Defaults to the kubeadm default (1 year);
+    # set to "" to omit the field and let kubeadm apply its own default.
+    certificate_validity_period: 8760h
+    # Validity period of the CA certificates generated by kubeadm (duration format, e.g. 87600h for 10 years).
+    # Only effective on Kubernetes >= 1.31 and when the CA is generated by kubeadm (ca_cert empty).
+    # Defaults to the kubeadm default (10 years); set to "" to omit the field and let kubeadm apply its own default.
+    ca_certificate_validity_period: 87600h
+    # Automatically renew service certificates (Note: CA certificates cannot be renewed automatically)
+    renew: true
+
+  # Backup configuration for Kubernetes disaster recovery.
+  backup:
+    # Directory for timestamped kubeadm-config backups on control-plane nodes.
+    kubeadm_config_dir: /etc/kubekey/backup/kubernetes
+
+  patches: []
+    # Patches applied via a directory containing patch files.
+    # - name: kube-apiserver0+merge.yaml
+    #   path: /etc/kubernetes/kube-apiserver-patch.yaml
+    #   content: |
+    #     apiVersion: v1
+    #     kind: Pod
+    #     spec:
+    #       containers:
+    #         - name: kube-apiserver
+    #           command:
+    #             - kube-apiserver
+    #             - --service-account-issuer=https://kubernetes.default.svc.cluster.local
+    #             - --service-account-jwks-uri=https://kubernetes.default.svc.cluster.local/openid/v1/jwks
+    #   # The directory contains files named "target[suffix][+patchtype].extension".
+    #   # "target" can be one of: kube-apiserver, kube-controller-manager, kube-scheduler,
+    #   #                       etcd, kubeletconfiguration, corednsdeployment
+    #   # "patchtype" can be: strategic (default), merge, json
+    #   # "extension" can be: yaml or json
+    #   # "suffix" (optional) determines apply order (alpha-numeric).
+    #   # Examples:
+    #   #   kube-apiserver+merge.yaml          # merge patch for kube-apiserver
+    #   #   kube-apiserver001+strategic.yaml   # strategic patch with ordering suffix
+    #   #   kube-controller-manager+merge.yaml
+    #   #   kube-scheduler+json.yaml
+    #   #   kubeletconfiguration+merge.yaml
+
+  # skip phases for kubeadm init
+  skip_phases: []
+    # - addon/kube-proxy

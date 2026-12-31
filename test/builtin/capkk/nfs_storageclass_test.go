@@ -18,10 +18,11 @@ limitations under the License.
 */
 
 // Package capkk_test. The NFS StorageClass default flag must follow
-// sc.nfs.default, independently of sc.local.default.
+// storage_class.nfs.default, independently of storage_class.local.default.
 package capkk_test
 
 import (
+	"os"
 	"strconv"
 	"testing"
 
@@ -31,12 +32,11 @@ import (
 	"github.com/kubesphere/kubekey/v4/pkg/converter/tmpl"
 )
 
-const capkkNFSStorageClassFile = "../../../builtin/capkk/roles/install/storageclass/tasks/nfs.yaml"
+const capkkNFSStorageClassValuesFile = "../../../builtin/roles/storageclass/nfs/templates/values.yaml"
 
 func TestCAPKKNFSStorageClassDefaultFlag(t *testing.T) {
-	tasks := loadCAPKKTasks(t, capkkNFSStorageClassFile)
-	command, ok := findTask(t, tasks, "Deploy nfs provisioner")["command"].(string)
-	require.True(t, ok, "Deploy nfs provisioner has a command")
+	raw, err := os.ReadFile(capkkNFSStorageClassValuesFile)
+	require.NoError(t, err, "read %s", capkkNFSStorageClassValuesFile)
 
 	testcases := []struct {
 		name         string
@@ -58,9 +58,8 @@ func TestCAPKKNFSStorageClassDefaultFlag(t *testing.T) {
 	for _, tc := range testcases {
 		t.Run(tc.name, func(t *testing.T) {
 			rendered, err := tmpl.Parse(map[string]any{
-				"work_dir":                "/var/lib/kubekey",
-				"nfs_provisioner_version": "4.0.19",
-				"sc": map[string]any{
+				"image_registry": map[string]any{"k8sio_registry": "registry.example.com"},
+				"storage_class": map[string]any{
 					"local": map[string]any{"default": tc.localDefault},
 					"nfs": map[string]any{
 						"default": tc.nfsDefault,
@@ -68,9 +67,9 @@ func TestCAPKKNFSStorageClassDefaultFlag(t *testing.T) {
 						"path":    "/share/kubernetes",
 					},
 				},
-			}, command)
-			require.NoError(t, err, "render Deploy nfs provisioner command")
-			assert.Contains(t, string(rendered), "--set storageClass.defaultClass="+strconv.FormatBool(tc.nfsDefault))
+			}, string(raw))
+			require.NoError(t, err, "render NFS Helm values")
+			assert.Contains(t, string(rendered), "defaultClass: "+strconv.FormatBool(tc.nfsDefault))
 		})
 	}
 }

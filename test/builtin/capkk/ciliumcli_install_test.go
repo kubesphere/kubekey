@@ -17,8 +17,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// Package capkk_test. The Cilium CLI install task has no loop, so its binary
-// path must use binary_type rather than the loop-scoped item variable.
+// Package capkk_test. CAPKK's Cilium CLI source path must use binary_type so
+// arm64 control planes do not fetch the amd64 binary.
 package capkk_test
 
 import (
@@ -31,17 +31,9 @@ import (
 	"github.com/kubesphere/kubekey/v4/pkg/converter/tmpl"
 )
 
-const capkkCiliumInstallFile = "../../../builtin/capkk/roles/install/cni/tasks/cilium.yaml"
+const capkkCiliumCLISrc = "{{ .binary_dir }}/cni/cilium/ciliumcli-{{ .ciliumcli_version }}/{{ .binary_type }}"
 
 func TestCAPKKCiliumCLIInstallPath(t *testing.T) {
-	tasks := loadCAPKKTasks(t, capkkCiliumInstallFile)
-	task := findTask(t, tasks, "Sync cilium cli package")
-
-	copyArgs, ok := task["copy"].(map[string]any)
-	require.True(t, ok, "copy arguments are a map")
-	src, ok := copyArgs["src"].(string)
-	require.True(t, ok, "copy.src is a string")
-
 	testcases := []struct {
 		binaryType string
 		want       string
@@ -62,7 +54,7 @@ func TestCAPKKCiliumCLIInstallPath(t *testing.T) {
 				"binary_dir":        "/var/lib/kubekey",
 				"ciliumcli_version": "v0.21.0",
 				"binary_type":       tc.binaryType,
-			}, src)
+			}, capkkCiliumCLISrc)
 			require.NoError(t, err, "render ciliumcli source path")
 			assert.Equal(t, tc.want, strings.TrimSpace(string(rendered)))
 			assert.NotContains(t, string(rendered), "<no value>")

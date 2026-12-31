@@ -3,9 +3,10 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.17.2-0.20250203100058-d1f73b5ea552
+    controller-gen.kubebuilder.io/version: v0.20.1
   labels:
     cluster.x-k8s.io/v1beta1: v1beta1
+    cluster.x-k8s.io/v1beta2: v1beta2
   name: kkmachines.infrastructure.cluster.x-k8s.io
 spec:
   group: infrastructure.cluster.x-k8s.io
@@ -63,6 +64,46 @@ spec:
           spec:
             description: KKMachineSpec defines the desired state of KKMachine.
             properties:
+              cleanupInfo:
+                description: CleanupInfo records the inputs required to retire the
+                  bound host after its parent objects are gone.
+                properties:
+                  clusterName:
+                    type: string
+                  clusterUID:
+                    description: |-
+                      UID is a type that holds unique ID values, including UUIDs.  Because we
+                      don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                      intent and helps make sure that UIDs and names do not get conflated.
+                    type: string
+                  cniType:
+                    type: string
+                  containerManager:
+                    type: string
+                  controlPlaneEndpointType:
+                    description: ControlPlaneEndpointType defines the type of control
+                      plane endpoint used for communication with the cluster.
+                    type: string
+                  hostName:
+                    type: string
+                  kubeVersion:
+                    type: string
+                  providerID:
+                    type: string
+                  roles:
+                    items:
+                      type: string
+                    type: array
+                  secretRefName:
+                    type: string
+                  vipAddress:
+                    type: string
+                required:
+                - clusterName
+                - clusterUID
+                - hostName
+                - providerID
+                type: object
               config:
                 description: Config for machine. contains cluster version, binary
                   version, etc.
@@ -73,6 +114,58 @@ spec:
                   failureDomain is the failure domain the machine will be created in.
                   Must match a key in the FailureDomains map stored on the cluster object.
                 type: string
+              operation:
+                description: Operation records the current operation across status
+                  loss and clusterctl move.
+                properties:
+                  action:
+                    description: KKMachineOperationAction identifies the change a
+                      machine operation performs.
+                    enum:
+                    - provision
+                    - cleanup
+                    type: string
+                  attempt:
+                    format: int32
+                    type: integer
+                  bindingID:
+                    type: string
+                  failureMessage:
+                    type: string
+                  failureReason:
+                    type: string
+                  inputDigest:
+                    type: string
+                  lastVerifiedAt:
+                    format: date-time
+                    type: string
+                  nextRetryAt:
+                    format: date-time
+                    type: string
+                  operationID:
+                    type: string
+                  phase:
+                    type: string
+                  playbookName:
+                    type: string
+                  playbookUID:
+                    description: |-
+                      UID is a type that holds unique ID values, including UUIDs.  Because we
+                      don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                      intent and helps make sure that UIDs and names do not get conflated.
+                    type: string
+                  retryCount:
+                    format: int32
+                    type: integer
+                  retryRequestID:
+                    type: string
+                required:
+                - action
+                - attempt
+                - bindingID
+                - inputDigest
+                - operationID
+                type: object
               providerID:
                 description: |-
                   providerID is the identification ID of the machine provided by the provider.
@@ -163,6 +256,22 @@ spec:
                 description: FailureReason will be set in the event that there is
                   a terminal problem
                 type: string
+              initialization:
+                description: Initialization records one-time infrastructure delivery
+                  independently of health.
+                properties:
+                  provisioned:
+                    description: Provisioned records verified host delivery and publication
+                      of its provider ID.
+                    type: boolean
+                required:
+                - provisioned
+                type: object
+              observedGeneration:
+                description: ObservedGeneration is the most recent KKMachine generation
+                  observed by the controller.
+                format: int64
+                type: integer
               ready:
                 description: Ready is true when the provider resource is ready.
                 type: boolean
@@ -170,5 +279,328 @@ spec:
         type: object
     served: true
     storage: true
+    subresources:
+      status: {}
+  - name: v1beta2
+    schema:
+      openAPIV3Schema:
+        description: KKMachine represents the infrastructure for a Cluster API Machine.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: KKMachineSpec defines the desired state of KKMachine.
+            properties:
+              cleanupInfo:
+                description: CleanupInfo records the inputs required to retire the
+                  bound host after its parent objects are gone.
+                properties:
+                  clusterName:
+                    type: string
+                  clusterUID:
+                    description: |-
+                      UID is a type that holds unique ID values, including UUIDs.  Because we
+                      don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                      intent and helps make sure that UIDs and names do not get conflated.
+                    type: string
+                  cniType:
+                    type: string
+                  containerManager:
+                    type: string
+                  controlPlaneEndpointType:
+                    description: ControlPlaneEndpointType defines the type of control
+                      plane endpoint used for communication with the cluster.
+                    type: string
+                  hostName:
+                    type: string
+                  kubeVersion:
+                    type: string
+                  providerID:
+                    type: string
+                  roles:
+                    items:
+                      type: string
+                    type: array
+                  secretRefName:
+                    type: string
+                  vipAddress:
+                    type: string
+                required:
+                - clusterName
+                - clusterUID
+                - hostName
+                - providerID
+                type: object
+              config:
+                description: Config for machine. contains cluster version, binary
+                  version, etc.
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+              failureDomain:
+                description: |-
+                  failureDomain is the failure domain the machine will be created in.
+                  Must match a key in the FailureDomains map stored on the cluster object.
+                type: string
+              operation:
+                description: Operation records the current operation across status
+                  loss and clusterctl move.
+                properties:
+                  action:
+                    description: KKMachineOperationAction identifies the change a
+                      machine operation performs.
+                    enum:
+                    - provision
+                    - cleanup
+                    type: string
+                  attempt:
+                    format: int32
+                    type: integer
+                  bindingID:
+                    type: string
+                  failureMessage:
+                    type: string
+                  failureReason:
+                    type: string
+                  inputDigest:
+                    type: string
+                  lastVerifiedAt:
+                    format: date-time
+                    type: string
+                  nextRetryAt:
+                    format: date-time
+                    type: string
+                  operationID:
+                    type: string
+                  phase:
+                    type: string
+                  playbookName:
+                    type: string
+                  playbookUID:
+                    description: |-
+                      UID is a type that holds unique ID values, including UUIDs.  Because we
+                      don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                      intent and helps make sure that UIDs and names do not get conflated.
+                    type: string
+                  retryCount:
+                    format: int32
+                    type: integer
+                  retryRequestID:
+                    type: string
+                required:
+                - action
+                - attempt
+                - bindingID
+                - inputDigest
+                - operationID
+                type: object
+              providerID:
+                description: |-
+                  providerID is the identification ID of the machine provided by the provider.
+                  This field must match the provider ID as seen on the node object corresponding to this machine.
+                  This field is required by higher level consumers of cluster-api. Example use case is cluster autoscaler
+                  with cluster-api as provider. Clean-up logic in the autoscaler compares machines to nodes to find out
+                  machines at provider which could not get registered as Kubernetes nodes. With cluster-api as a
+                  generic out-of-tree provider for autoscaler, this field is required by autoscaler to be
+                  able to have a provider view of the list of machines. Another list of nodes is queried from the k8s apiserver
+                  and then a comparison is done to find out unregistered machines and are marked for delete.
+                  This field will be set by the actuators and consumed by higher level entities like autoscaler that will
+                  be interfacing with cluster-api as generic provider.
+                type: string
+              roles:
+                description: |-
+                  Roles defines the roles assigned to the Kubernetes cluster node, such as "worker" or "control-plane".
+                  A KKMachine created by ControlPlane will automatically have the "control-plane" role.
+                  A KKMachine created by MachineDeployment will automatically have the "worker" role.
+                  Additional custom roles can also be specified in this field as needed.
+                items:
+                  type: string
+                type: array
+              version:
+                description: |-
+                  version defines the desired Kubernetes version.
+                  This field is meant to be optionally used by bootstrap providers.
+                type: string
+            type: object
+          status:
+            properties:
+              addresses:
+                items:
+                  description: MachineAddress contains information for the node's
+                    address.
+                  properties:
+                    address:
+                      description: The machine address.
+                      type: string
+                    type:
+                      description: Machine address type, one of Hostname, ExternalIP,
+                        InternalIP, ExternalDNS or InternalDNS.
+                      type: string
+                  required:
+                  - address
+                  - type
+                  type: object
+                type: array
+              certificatesExpiryDate:
+                format: date-time
+                type: string
+              conditions:
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              deprecated:
+                properties:
+                  v1beta1:
+                    properties:
+                      conditions:
+                        description: Conditions provide observations of the operational
+                          state of a Cluster API resource.
+                        items:
+                          description: Condition defines an observation of a Cluster
+                            API resource operational state.
+                          properties:
+                            lastTransitionTime:
+                              description: |-
+                                Last time the condition transitioned from one status to another.
+                                This should be when the underlying condition changed. If that is not known, then using the time when
+                                the API field changed is acceptable.
+                              format: date-time
+                              type: string
+                            message:
+                              description: |-
+                                A human readable message indicating details about the transition.
+                                This field may be empty.
+                              type: string
+                            reason:
+                              description: |-
+                                The reason for the condition's last transition in CamelCase.
+                                The specific API may choose whether or not this field is considered a guaranteed API.
+                                This field may be empty.
+                              type: string
+                            severity:
+                              description: |-
+                                severity provides an explicit classification of Reason code, so the users or machines can immediately
+                                understand the current situation and act accordingly.
+                                The Severity field MUST be set only when Status=False.
+                              type: string
+                            status:
+                              description: status of the condition, one of True, False,
+                                Unknown.
+                              type: string
+                            type:
+                              description: |-
+                                type of condition in CamelCase or in foo.example.com/CamelCase.
+                                Many .condition.type values are consistent across resources like Available, but because arbitrary conditions
+                                can be useful (see .node.status.conditions), the ability to deconflict is important.
+                              type: string
+                          required:
+                          - lastTransitionTime
+                          - status
+                          - type
+                          type: object
+                        type: array
+                      initialization:
+                        description: KKMachineInitializationStatus records whether
+                          the infrastructure was delivered.
+                        properties:
+                          provisioned:
+                            description: Provisioned records verified host delivery
+                              and publication of its provider ID.
+                            type: boolean
+                        required:
+                        - provisioned
+                        type: object
+                      ready:
+                        type: boolean
+                    type: object
+                type: object
+              failureMessage:
+                type: string
+              failureReason:
+                type: string
+              initialization:
+                description: KKMachineInitializationStatus records whether CAPKK has
+                  delivered the bound host.
+                minProperties: 1
+                properties:
+                  provisioned:
+                    type: boolean
+                type: object
+              observedGeneration:
+                format: int64
+                type: integer
+            type: object
+        type: object
+    served: true
+    storage: false
     subresources:
       status: {}

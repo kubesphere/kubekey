@@ -1,0 +1,57 @@
+{{- $namespace := .Release.Namespace -}}
+{{- range $service, $manager := dict "capkk-webhook-service" "capkk-controller-manager" "kk-webhook-service" "kk-controller-manager" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $service }}
+  namespace: {{ $namespace }}
+spec:
+  ports:
+    - port: 443
+      targetPort: 9443
+  selector:
+    app: {{ $manager }}
+{{- end }}
+{{- if .Values.webhook.certManager.enabled }}
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: capkk-selfsigned-issuer
+  namespace: {{ $namespace }}
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: capkk-serving-cert
+  namespace: {{ $namespace }}
+spec:
+  dnsNames:
+    - capkk-webhook-service.{{ $namespace }}
+    - capkk-webhook-service.{{ $namespace }}.svc
+    - kk-webhook-service.{{ $namespace }}
+    - kk-webhook-service.{{ $namespace }}.svc
+  issuerRef:
+    kind: Issuer
+    name: capkk-selfsigned-issuer
+  secretName: {{ .Values.webhook.secretName }}
+{{- end }}
+{{- range regexSplit "(?m)^---[ \t]*$" (required "missing CAPKK webhook manifests" (.Files.Get "files/webhooks.yaml")) -1 }}
+{{- with trim . }}
+{{- $webhook := fromYaml . }}
+{{- if $.Values.webhook.certManager.enabled }}
+{{- $_ := set $webhook.metadata "annotations" (merge (include "capkk.webhookCAAnnotation" $ | fromYaml) (default dict $webhook.metadata.annotations)) }}
+{{- end }}
+{{- range $webhook.webhooks }}
+{{- $_ := set .clientConfig.service "namespace" $namespace }}
+{{- if and (not $.Values.webhook.certManager.enabled) $.Values.webhook.caBundle }}
+{{- $_ := set .clientConfig "caBundle" $.Values.webhook.caBundle }}
+{{- end }}
+{{- end }}
+---
+{{ toYaml $webhook }}
+{{- end }}
+{{- end }}

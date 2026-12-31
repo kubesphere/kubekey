@@ -26,12 +26,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	core "github.com/kubesphere/kubekey/v4/builtin/core"
+	builtin "github.com/kubesphere/kubekey/v4/builtin"
 	"github.com/kubesphere/kubekey/v4/test/builtin/internal/nfshosts"
 )
 
 func TestInitOSNFSHostsAddressFamilies(t *testing.T) {
-	raw, err := core.BuiltinPlaybook.ReadFile("roles/native/init/templates/init-os.sh")
+	raw, err := builtin.BuiltinPlaybook.ReadFile("roles/native/init/templates/init-os.sh")
 	require.NoError(t, err, "read init-os.sh from the embedded playbook")
 
 	nfshosts.AssertInitOSNFSHostsEntries(t, string(raw))

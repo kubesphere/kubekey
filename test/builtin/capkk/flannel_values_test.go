@@ -17,53 +17,39 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// Package capkk_test. CAPKK's CNI role defines ipv4_pods_cidr and
-// ipv6_pods_cidr. The Flannel Helm values must read those variables; referring
-// to nonexistent ipv4_pod_cidr / ipv6_pod_cidr variables renders invalid
-// podCidr values.
+// Package capkk_test. The shared CNI role assembled into CAPKK derives Flannel
+// podCidr and podCidrv6 from cni.pod_cidr; referring to undefined variables
+// would render invalid podCidr values.
 package capkk_test
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gopkg.in/yaml.v3"
 
 	"github.com/kubesphere/kubekey/v4/pkg/converter/tmpl"
 )
 
-const capkkCNIDefaultsFile = "../../../builtin/capkk/roles/install/cni/defaults/main.yaml"
-
 func TestCAPKKFlannelPodCIDRValues(t *testing.T) {
-	raw, err := os.ReadFile(capkkCNIDefaultsFile)
-	require.NoError(t, err, "read %s", capkkCNIDefaultsFile)
+	dir := assembleCAPKKProject(t)
+	valuesPath := filepath.Join(dir, "roles/cni/flannel/templates/values.yaml")
+	raw, err := os.ReadFile(valuesPath)
+	require.NoError(t, err, "read %s", valuesPath)
 
-	var defaults map[string]any
-	require.NoError(t, yaml.Unmarshal(raw, &defaults), "parse CNI defaults")
-
-	cni, ok := defaults["cni"].(map[string]any)
-	require.True(t, ok, "cni defaults are a map")
-	require.Contains(t, cni, "ipv4_pods_cidr")
-	require.Contains(t, cni, "ipv6_pods_cidr")
-
-	flannel, ok := cni["flannel"].(map[string]any)
-	require.True(t, ok, "cni.flannel defaults are a map")
-	values, ok := flannel["values"].(string)
-	require.True(t, ok, "cni.flannel.values is a string")
-
-	// The real defaults define only the plural "pods" names. Render the
-	// Flannel values with exactly those names, so a reference to the singular
-	// spellings stays unresolved.
 	vars := map[string]any{
 		"cni": map[string]any{
-			"ipv4_pods_cidr": "10.244.0.0/16",
-			"ipv6_pods_cidr": "fd00:244::/64",
+			"pod_cidr":        "10.244.0.0/16,fd00:244::/64",
+			"flannel_version": "v0.27.4",
 		},
-		"dockerio_registry": "docker.io",
+		"image_registry": map[string]any{
+			"ghcrio_registry": "ghcr.io",
+			"k8sio_registry":  "registry.k8s.io",
+		},
 	}
-	rendered, err := tmpl.Parse(vars, values)
+	rendered, err := tmpl.Parse(vars, string(raw))
 	require.NoError(t, err, "render Flannel values")
 
 	assert.Contains(t, string(rendered), "podCidr: 10.244.0.0/16")
