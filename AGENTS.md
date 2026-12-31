@@ -348,7 +348,7 @@ pkg/variable/variable_merge.go
 Persistence:
 
 ```text
-pkg/variable/source/file_source.go
+pkg/variable/source/file.go
     └── reads/writes per-host vars to
         <workdir>/runtime/<namespace>/<playbook>/variable/<hostname>.yaml
 ```
@@ -707,7 +707,7 @@ Build tags:
 - **Find where a module is implemented:** search `pkg/modules/<name>/<name>.go` and confirm registration in `pkg/modules/module.go`.
 - **Trace variable values:** start at `pkg/variable/variable_get.go` and add logging in `GetFunc`.
 - **Trace task execution:** add logging in `pkg/executor/task_executor.go` before `FindModule`.
-- **Test a module locally:** look at existing `*_test.go` files; many use the fake connector from `pkg/modules/internal/test.go`.
+- **Test a module locally:** look at existing `*_test.go` files; many use `NewTestVariable` from `pkg/modules/testutil/test.go`.
 - **Regenerate CRDs:** `make generate-manifests-kubekey`.
 - **Build with built-ins:** `make kk` (sets `BUILDTAGS=builtin`).
 
@@ -765,7 +765,7 @@ A PR description should include:
 | Variable core | `pkg/variable/variable.go` |
 | Variable get | `pkg/variable/variable_get.go` |
 | Variable merge | `pkg/variable/variable_merge.go` |
-| Variable source | `pkg/variable/source/file_source.go` |
+| Variable source | `pkg/variable/source/file.go` |
 | Connector factory | `pkg/connector/connector.go` |
 | SSH connector | `pkg/connector/ssh_connector.go` |
 | Local connector | `pkg/connector/local_connector.go` |
